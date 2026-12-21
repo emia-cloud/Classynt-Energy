@@ -19,8 +19,7 @@ export function Footer({ settings, onSelectCategory, onGoTrack, onGoAdmin }: Foo
               {settings.brandName}
             </p>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#5C6268]">
-              Quiet, dependable solar fans, outdoor 4G routers, speakers, and lighting designed for
-              everyday life across Africa. Formerly {settings.formerBrandName}.
+              {settings.footerTagline} Formerly {settings.formerBrandName}.
             </p>
             <p className="mt-4 text-xs text-[#5C6268]">
               Delivering to Nigeria &amp; Ghana via {settings.logisticsPartner}

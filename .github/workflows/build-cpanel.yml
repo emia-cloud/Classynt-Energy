@@ -18,14 +18,25 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Verify Supabase keys are configured
+        env:
+          SUPA_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          SUPA_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPA_URL" ] || [ -z "$SUPA_KEY" ]; then
+            echo "::error::Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY! Add them in GitHub Repo -> Settings -> Secrets and variables -> Actions before building so the Staff Portal connects to Supabase instead of Preview Mode."
+            exit 1
+          fi
+          echo "Supabase keys detected (URL length: ${#SUPA_URL}, Key length: ${#SUPA_KEY})."
+
       - name: Install dependencies
         run: bun install --frozen-lockfile || bun install
 
       - name: Build production storefront (dist/)
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_FLUTTERWAVE_PUBLIC_KEY: ${{ secrets.VITE_FLUTTERWAVE_PUBLIC_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_FLUTTERWAVE_PUBLIC_KEY: ${{ secrets.VITE_FLUTTERWAVE_PUBLIC_KEY || vars.VITE_FLUTTERWAVE_PUBLIC_KEY }}
         run: bun run build
 
       - name: Package dist/ contents into classynt-cpanel.zip (includes .htaccess)
@@ -41,27 +52,3 @@ jobs:
           name: classynt-cpanel
           path: classynt-cpanel.zip
           retention-days: 30
-
-      # Optional: Auto-upload directly to cPanel public_html via FTP
-      # To enable, add FTP_SERVER, FTP_USERNAME, and FTP_PASSWORD to your
-      # GitHub repository Secrets, then uncomment the step below.
-      # Existing privacy.html, terms.html, unsubscribed.html, PHP relays,
-      # .well-known, and cgi-bin are safely preserved.
-      #
-      # - name: Deploy straight to cPanel public_html
-      #   uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-      #   with:
-      #     server: ${{ secrets.FTP_SERVER }}
-      #     username: ${{ secrets.FTP_USERNAME }}
-      #     password: ${{ secrets.FTP_PASSWORD }}
-      #     local-dir: ./dist/
-      #     server-dir: ./public_html/
-      #     dangerous-clean-slate: false
-      #     exclude: |
-      #       **/.git*
-      #       **/.well-known/**
-      #       **/cgi-bin/**
-      #       **/*.php
-      #       **/privacy.html
-      #       **/terms.html
-      #       **/unsubscribed.html

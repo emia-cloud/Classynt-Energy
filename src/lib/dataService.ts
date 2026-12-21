@@ -86,6 +86,10 @@ function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
     brandName: String(row.brand_name ?? INITIAL_SETTINGS.brandName),
     formerBrandName: String(row.former_brand_name ?? INITIAL_SETTINGS.formerBrandName),
     announcementText: String(row.announcement_text ?? INITIAL_SETTINGS.announcementText),
+    showAnnouncement:
+      row.show_announcement === undefined
+        ? INITIAL_SETTINGS.showAnnouncement
+        : Boolean(row.show_announcement),
     ngnToGhsRate: Number(row.ngn_to_ghs_rate ?? INITIAL_SETTINGS.ngnToGhsRate),
     freeShippingThresholdNgn: Number(
       row.free_shipping_threshold_ngn ?? INITIAL_SETTINGS.freeShippingThresholdNgn,
@@ -93,6 +97,26 @@ function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
     supportEmail: String(row.support_email ?? INITIAL_SETTINGS.supportEmail),
     whatsappNumber: String(row.whatsapp_number ?? INITIAL_SETTINGS.whatsappNumber),
     logisticsPartner: String(row.logistics_partner ?? INITIAL_SETTINGS.logisticsPartner),
+    heroImageUrl:
+      typeof row.hero_image_url === 'string' && row.hero_image_url.trim()
+        ? row.hero_image_url
+        : INITIAL_SETTINGS.heroImageUrl,
+    heroEyebrow: String(row.hero_eyebrow ?? INITIAL_SETTINGS.heroEyebrow),
+    heroHeadline: String(row.hero_headline ?? INITIAL_SETTINGS.heroHeadline),
+    heroSubtitle: String(row.hero_subtitle ?? INITIAL_SETTINGS.heroSubtitle),
+    heroCtaText: String(row.hero_cta_text ?? INITIAL_SETTINGS.heroCtaText),
+    storyImageUrl:
+      typeof row.story_image_url === 'string' && row.story_image_url.trim()
+        ? row.story_image_url
+        : INITIAL_SETTINGS.storyImageUrl,
+    storyEyebrow: String(row.story_eyebrow ?? INITIAL_SETTINGS.storyEyebrow),
+    storyHeadline: String(row.story_headline ?? INITIAL_SETTINGS.storyHeadline),
+    storyBody: String(row.story_body ?? INITIAL_SETTINGS.storyBody),
+    footerTagline: String(row.footer_tagline ?? INITIAL_SETTINGS.footerTagline),
+    accentColor:
+      typeof row.accent_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(row.accent_color)
+        ? row.accent_color
+        : INITIAL_SETTINGS.accentColor,
   };
 }
 
@@ -361,6 +385,10 @@ export async function saveShippingCountry(country: ShippingCountry): Promise<Shi
 }
 
 export async function saveStoreSettings(settings: StoreSettings): Promise<StoreSettings> {
+  const safeAccent = /^#[0-9a-fA-F]{6}$/.test(settings.accentColor)
+    ? settings.accentColor
+    : INITIAL_SETTINGS.accentColor;
+
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
       .from('store_settings')
@@ -368,11 +396,23 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
         brand_name: settings.brandName.trim(),
         former_brand_name: settings.formerBrandName.trim(),
         announcement_text: settings.announcementText.trim(),
+        show_announcement: settings.showAnnouncement,
         ngn_to_ghs_rate: Number(settings.ngnToGhsRate),
         free_shipping_threshold_ngn: Math.max(0, Math.round(settings.freeShippingThresholdNgn)),
         support_email: settings.supportEmail.trim(),
         whatsapp_number: settings.whatsappNumber.trim(),
         logistics_partner: settings.logisticsPartner.trim(),
+        hero_image_url: settings.heroImageUrl.trim(),
+        hero_eyebrow: settings.heroEyebrow.trim(),
+        hero_headline: settings.heroHeadline.trim(),
+        hero_subtitle: settings.heroSubtitle.trim(),
+        hero_cta_text: settings.heroCtaText.trim(),
+        story_image_url: settings.storyImageUrl.trim(),
+        story_eyebrow: settings.storyEyebrow.trim(),
+        story_headline: settings.storyHeadline.trim(),
+        story_body: settings.storyBody.trim(),
+        footer_tagline: settings.footerTagline.trim(),
+        accent_color: safeAccent,
       })
       .eq('id', 1)
       .select()
@@ -381,8 +421,9 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
     return mapSettingsRow(data as Record<string, unknown>);
   }
 
-  writeLocal(STORAGE_KEYS.settings, settings);
-  return settings;
+  const normalized = { ...settings, accentColor: safeAccent };
+  writeLocal(STORAGE_KEYS.settings, normalized);
+  return normalized;
 }
 
 export async function submitCheckout(

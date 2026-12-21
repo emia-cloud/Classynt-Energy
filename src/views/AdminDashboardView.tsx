@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  Palette,
   Plus,
   Search,
   ShoppingBag,
@@ -45,6 +46,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { ProductEditorDrawer } from '../components/admin/ProductEditorDrawer';
 import { OrderDetailDrawer } from '../components/admin/OrderDetailDrawer';
 import { SetupPanel } from '../components/admin/SetupPanel';
+import { StorefrontEditorPanel } from '../components/admin/StorefrontEditorPanel';
 import { ProductImage } from '../components/ProductImage';
 
 interface AdminDashboardViewProps {
@@ -58,7 +60,7 @@ interface AdminDashboardViewProps {
   onToast: (message: string) => void;
 }
 
-type AdminTab = 'overview' | 'products' | 'orders' | 'shipping' | 'setup';
+type AdminTab = 'overview' | 'products' | 'orders' | 'design' | 'shipping' | 'setup';
 
 export function AdminDashboardView({
   products,
@@ -388,6 +390,7 @@ export function AdminDashboardView({
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'products', label: 'Products', icon: Package },
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
+    { id: 'design', label: 'Design & Content', icon: Palette },
     { id: 'shipping', label: 'Shipping & Rates', icon: Globe },
     { id: 'setup', label: 'Supabase & cPanel', icon: TerminalSquare },
   ];
@@ -768,6 +771,15 @@ export function AdminDashboardView({
                 )}
               </div>
             </div>
+          )}
+
+          {/* DESIGN & CONTENT TAB */}
+          {tab === 'design' && (
+            <StorefrontEditorPanel
+              settings={settings}
+              onSettingsChange={onSettingsChange}
+              onToast={onToast}
+            />
           )}
 
           {/* SHIPPING & SETTINGS TAB */}

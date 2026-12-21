@@ -49,19 +49,45 @@ as $$
   );
 $$;
 
--- 2. Store Settings (single configuration row)
+-- 2. Store Settings (single configuration row + live storefront content)
 create table if not exists public.store_settings (
   id integer primary key default 1 check (id = 1),
   brand_name text not null default 'Classynt Energy',
   former_brand_name text not null default 'JeoHelios',
   announcement_text text not null default 'Now shipping across Nigeria and Ghana via GIG Logistics.',
+  show_announcement boolean not null default true,
   ngn_to_ghs_rate numeric(12, 6) not null default 0.0098 check (ngn_to_ghs_rate > 0),
   free_shipping_threshold_ngn numeric(12, 2) not null default 450000 check (free_shipping_threshold_ngn >= 0),
   support_email text not null default 'support@jeohelios.com',
   whatsapp_number text not null default '+2348000000000',
   logistics_partner text not null default 'GIG Logistics',
+  hero_image_url text not null default '',
+  hero_eyebrow text not null default 'Classynt Energy · Formerly JeoHelios',
+  hero_headline text not null default 'Quiet solar essentials built for everyday Africa.',
+  hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, wireless speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
+  hero_cta_text text not null default 'Shop the collection',
+  story_image_url text not null default '',
+  story_eyebrow text not null default 'Our transition from JeoHelios',
+  story_headline text not null default 'Thoughtful off-grid hardware, delivered with care.',
+  story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
+  footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, speakers, and lighting designed for everyday life across Africa.',
+  accent_color text not null default '#b87314',
   updated_at timestamptz not null default now()
 );
+
+-- Safe migration columns for existing Supabase databases
+alter table public.store_settings add column if not exists show_announcement boolean not null default true;
+alter table public.store_settings add column if not exists hero_image_url text not null default '';
+alter table public.store_settings add column if not exists hero_eyebrow text not null default 'Classynt Energy · Formerly JeoHelios';
+alter table public.store_settings add column if not exists hero_headline text not null default 'Quiet solar essentials built for everyday Africa.';
+alter table public.store_settings add column if not exists hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, wireless speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.';
+alter table public.store_settings add column if not exists hero_cta_text text not null default 'Shop the collection';
+alter table public.store_settings add column if not exists story_image_url text not null default '';
+alter table public.store_settings add column if not exists story_eyebrow text not null default 'Our transition from JeoHelios';
+alter table public.store_settings add column if not exists story_headline text not null default 'Thoughtful off-grid hardware, delivered with care.';
+alter table public.store_settings add column if not exists story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, wireless audio, and backup lighting to modern homes and workspaces across West Africa.';
+alter table public.store_settings add column if not exists footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, speakers, and lighting designed for everyday life across Africa.';
+alter table public.store_settings add column if not exists accent_color text not null default '#b87314';
 
 -- 3. Shipping Countries (expandable across Africa from the Admin Dashboard)
 create table if not exists public.shipping_countries (

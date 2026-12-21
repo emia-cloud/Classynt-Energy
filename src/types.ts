@@ -52,11 +52,23 @@ export interface StoreSettings {
   brandName: string;
   formerBrandName: string;
   announcementText: string;
+  showAnnouncement: boolean;
   ngnToGhsRate: number;
   freeShippingThresholdNgn: number;
   supportEmail: string;
   whatsappNumber: string;
   logisticsPartner: string;
+  heroImageUrl: string;
+  heroEyebrow: string;
+  heroHeadline: string;
+  heroSubtitle: string;
+  heroCtaText: string;
+  storyImageUrl: string;
+  storyEyebrow: string;
+  storyHeadline: string;
+  storyBody: string;
+  footerTagline: string;
+  accentColor: string;
 }
 
 export interface CartItem {

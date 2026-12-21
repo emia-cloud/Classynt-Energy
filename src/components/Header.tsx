@@ -5,6 +5,7 @@ import type { ProductCategory } from '../types';
 interface HeaderProps {
   brandName: string;
   announcementText: string;
+  showAnnouncement: boolean;
   bagCount: number;
   onGoHome: () => void;
   onSelectCategory: (category: 'all' | ProductCategory) => void;
@@ -17,6 +18,7 @@ interface HeaderProps {
 export function Header({
   brandName,
   announcementText,
+  showAnnouncement,
   bagCount,
   onGoHome,
   onSelectCategory,
@@ -35,7 +37,7 @@ export function Header({
 
   return (
     <div className="sticky top-0 z-40">
-      {!bannerDismissed && announcementText.trim() !== '' && (
+      {showAnnouncement && !bannerDismissed && announcementText.trim() !== '' && (
         <div className="hidden sm:flex items-center justify-center bg-[#121417] px-4 py-1.5 text-xs text-[#F8F9F8]">
           <p className="truncate">{announcementText}</p>
           <button

@@ -92,6 +92,13 @@ export default function App() {
     }
   }, [currency]);
 
+  // Sync live brand accent color token chosen in Staff Portal
+  useEffect(() => {
+    if (/^#[0-9a-fA-F]{6}$/.test(settings.accentColor)) {
+      document.documentElement.style.setProperty('--color-accent', settings.accentColor);
+    }
+  }, [settings.accentColor]);
+
   // Load initial storefront data (Supabase or preview storage)
   useEffect(() => {
     fetchStorefrontData()
@@ -242,6 +249,7 @@ export default function App() {
       <Header
         brandName={settings.brandName}
         announcementText={settings.announcementText}
+        showAnnouncement={settings.showAnnouncement}
         bagCount={bagCount}
         onGoHome={() => {
           setSelectedCategory('all');

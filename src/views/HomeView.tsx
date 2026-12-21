@@ -94,8 +94,8 @@ export function HomeView({
       <section className="mx-auto max-w-6xl px-4 pt-6 pb-10 sm:px-6 sm:pt-8 lg:px-8">
         <div className="relative overflow-hidden rounded-3xl bg-[#E9EBE7] aspect-[4/5] sm:aspect-[16/10] lg:aspect-[16/8]">
           <img
-            src={HERO_IMAGE}
-            alt="Sunlit minimalist living room with a white Classynt Energy solar stand fan"
+            src={settings.heroImageUrl || HERO_IMAGE}
+            alt={settings.heroHeadline}
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover object-center"
           />
@@ -107,16 +107,13 @@ export function HomeView({
           <div className="absolute inset-0 flex flex-col justify-end p-6 sm:justify-center sm:p-12 lg:p-16">
             <div className="max-w-lg text-[#F8F9F8]">
               <p className="text-xs font-medium text-[#F8F9F8]/85">
-                {settings.brandName}
-                <span className="mx-2 opacity-50">·</span>
-                Formerly {settings.formerBrandName}
+                {settings.heroEyebrow}
               </p>
               <h1 className="mt-3 font-display text-[clamp(2rem,4vw,3.35rem)] font-semibold leading-[1.08] tracking-tight text-balance">
-                Quiet solar essentials built for everyday Africa.
+                {settings.heroHeadline}
               </h1>
               <p className="mt-4 max-w-md text-sm sm:text-base leading-relaxed text-[#F8F9F8]/90">
-                Minimalist stand fans, outdoor 4G WiFi routers, wireless speakers, and backup lamps—shipped
-                directly to Nigeria and Ghana via {settings.logisticsPartner}.
+                {settings.heroSubtitle}
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <button
@@ -124,7 +121,7 @@ export function HomeView({
                   onClick={scrollToCatalog}
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#F8F9F8] px-6 py-2.5 text-sm font-medium text-[#121417] transition-colors hover:bg-[#FFFFFF] whitespace-nowrap cursor-pointer"
                 >
-                  <span>Shop the collection</span>
+                  <span>{settings.heroCtaText || 'Shop the collection'}</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
                 <button
@@ -268,24 +265,22 @@ export function HomeView({
         <div className="grid grid-cols-1 items-stretch gap-8 overflow-hidden rounded-3xl border border-[#E4E6E3] bg-[#FFFFFF] lg:grid-cols-12">
           <div className="aspect-[4/3] lg:col-span-6 lg:aspect-auto">
             <ProductImage
-              src={STORY_IMAGE}
-              alt="Classynt Energy portable solar table fan, wireless speaker, and frosted lantern on a sunlit stone terrace"
+              src={settings.storyImageUrl || STORY_IMAGE}
+              alt={settings.storyHeadline}
               className="h-full w-full"
-              fallbackLabel="Classynt Energy collection"
+              fallbackLabel={settings.brandName}
             />
           </div>
 
           <div className="flex flex-col justify-center p-7 sm:p-10 lg:col-span-6 lg:p-12">
-            <p className="text-xs font-medium text-[#B87314]">
-              Our transition from {settings.formerBrandName}
+            <p className="text-xs font-medium text-accent">
+              {settings.storyEyebrow}
             </p>
             <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-[#121417] sm:text-3xl text-balance">
-              Thoughtful off-grid hardware, delivered with care.
+              {settings.storyHeadline}
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-[#5C6268] sm:text-base">
-              What started as {settings.formerBrandName} continues as {settings.brandName}—bringing
-              directly sourced solar fans, outdoor 4G routers, wireless audio, and backup lighting
-              to modern homes and workspaces across West Africa.
+              {settings.storyBody}
             </p>
 
             <dl className="mt-8 grid grid-cols-2 gap-6 border-t border-[#E4E6E3] pt-6">

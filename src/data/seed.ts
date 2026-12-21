@@ -12,11 +12,26 @@ export const INITIAL_SETTINGS: StoreSettings = {
   brandName: 'Classynt Energy',
   formerBrandName: 'JeoHelios',
   announcementText: 'Now delivering across Nigeria and Ghana via GIG Logistics.',
+  showAnnouncement: true,
   ngnToGhsRate: 0.0098,
   freeShippingThresholdNgn: 450000,
   supportEmail: 'support@jeohelios.com',
   whatsappNumber: '+2348000000000',
   logisticsPartner: 'GIG Logistics',
+  heroImageUrl: HERO_IMAGE,
+  heroEyebrow: 'Classynt Energy · Formerly JeoHelios',
+  heroHeadline: 'Quiet solar essentials built for everyday Africa.',
+  heroSubtitle:
+    'Minimalist stand fans, outdoor 4G WiFi routers, wireless speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
+  heroCtaText: 'Shop the collection',
+  storyImageUrl: STORY_IMAGE,
+  storyEyebrow: 'Our transition from JeoHelios',
+  storyHeadline: 'Thoughtful off-grid hardware, delivered with care.',
+  storyBody:
+    'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
+  footerTagline:
+    'Quiet, dependable solar fans, outdoor 4G routers, speakers, and lighting designed for everyday life across Africa.',
+  accentColor: '#b87314',
 };
 
 export const INITIAL_COUNTRIES: ShippingCountry[] = [
