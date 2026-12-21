@@ -114,7 +114,6 @@ export function CartDrawer({
                       src={product.imageUrl}
                       alt={product.title}
                       objectPosition={product.imagePosition}
-                      fallbackLabel={product.title}
                       className="h-full w-full"
                     />
                   </div>

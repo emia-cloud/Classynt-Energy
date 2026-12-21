@@ -436,7 +436,25 @@ export async function submitCheckout(
     const { data, error } = await supabase.functions.invoke('create-flutterwave-checkout', {
       body: input,
     });
-    if (error) throw error;
+    if (error) {
+      let detailedMessage = error.message || 'Could not start payment.';
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === 'function') {
+        try {
+          const payload = (await ctx.json()) as { error?: string; message?: string };
+          if (payload?.error) detailedMessage = payload.error;
+          else if (payload?.message) detailedMessage = payload.message;
+        } catch {
+          try {
+            const text = await ctx.text();
+            if (text) detailedMessage = text.slice(0, 220);
+          } catch {
+            // Keep default message
+          }
+        }
+      }
+      throw new Error(detailedMessage);
+    }
     if (!data?.paymentLink || !data?.orderRef) {
       throw new Error(data?.error ?? 'Could not initialize Flutterwave payment.');
     }

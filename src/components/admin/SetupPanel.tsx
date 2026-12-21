@@ -28,7 +28,7 @@ const EDGE_FUNCTIONS: AssetItem[] = [
     filename: 'create-flutterwave-checkout-index.ts',
     description: 'Calculates prices and shipping on the server and opens a Flutterwave payment link.',
     content: createCheckoutFn,
-    hint: 'JWT verification: ON (default)',
+    hint: 'Turn OFF "Verify JWT" so guest shoppers can check out.',
   },
   {
     id: 'verify-payment',
@@ -36,7 +36,7 @@ const EDGE_FUNCTIONS: AssetItem[] = [
     filename: 'verify-flutterwave-payment-index.ts',
     description: 'Confirms completed Flutterwave payments before marking orders paid.',
     content: verifyPaymentFn,
-    hint: 'JWT verification: ON (default)',
+    hint: 'Turn OFF "Verify JWT" so payment return callbacks verify cleanly.',
   },
   {
     id: 'webhook',
