@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import { STORAGE_KEYS, mapOrderRow, readLocal, writeLocal } from './dataService';
 import { slugify } from './format';
+import { friendlyNetworkError } from './media';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 // ======================== CUSTOMER AUTH & PROFILE ========================
@@ -57,7 +58,7 @@ export async function signInCustomer(email: string, password: string): Promise<C
       throw new Error(
         /invalid login credentials/i.test(error?.message ?? '')
           ? 'Invalid email or password. Please try again.'
-          : error?.message ?? 'Unable to sign in.',
+          : friendlyNetworkError(error?.message ?? 'Unable to sign in.', 'account'),
       );
     }
     const profile = await getActiveCustomerSession();
@@ -101,7 +102,7 @@ export async function signUpCustomer(input: {
       password: input.password,
       options: { data: { full_name: input.fullName.trim() } },
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(friendlyNetworkError(error.message, 'account'));
     if (!data.user) throw new Error('Could not create account.');
 
     if (data.session) {

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SunMedium } from 'lucide-react';
 import { isSafeMediaUrl } from '../lib/format';
+import { resolveMediaUrl } from '../lib/media';
 
 interface ProductImageProps {
   src: string;
@@ -17,8 +18,14 @@ export function ProductImage({
   objectPosition = 'center center',
   fallbackLabel,
 }: ProductImageProps) {
+  const resolvedSrc = resolveMediaUrl(src);
   const [failed, setFailed] = useState(false);
-  const canRender = isSafeMediaUrl(src) && !failed;
+
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedSrc]);
+
+  const canRender = isSafeMediaUrl(resolvedSrc) && !failed;
 
   if (!canRender) {
     return (
@@ -37,7 +44,7 @@ export function ProductImage({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}

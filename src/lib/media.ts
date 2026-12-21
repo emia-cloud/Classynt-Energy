@@ -1,0 +1,47 @@
+import heroSolarLivingRoom from '../assets/images/hero_solar_living_room_1797808477065.jpg';
+import storySolarLifestyle from '../assets/images/story_solar_lifestyle_1797808476549.jpg';
+import productSolarFan from '../assets/images/product_solar_fan_1797808475418.jpg';
+import productSolarRouter from '../assets/images/product_solar_router_1797808476784.jpg';
+import productSolarSpeaker from '../assets/images/product_solar_speaker_1797808477395.jpg';
+import productSolarLamp from '../assets/images/product_solar_lamp_1797808477362.jpg';
+
+export const HERO_IMAGE = heroSolarLivingRoom;
+export const STORY_IMAGE = storySolarLifestyle;
+export const IMG_FAN = productSolarFan;
+export const IMG_ROUTER = productSolarRouter;
+export const IMG_SPEAKER = productSolarSpeaker;
+export const IMG_LAMP = productSolarLamp;
+
+const LEGACY_ASSET_MAP: Record<string, string> = {
+  '/src/assets/images/hero_solar_living_room_1797808477065.jpg': HERO_IMAGE,
+  '/src/assets/images/story_solar_lifestyle_1797808476549.jpg': STORY_IMAGE,
+  '/src/assets/images/product_solar_fan_1797808475418.jpg': IMG_FAN,
+  '/src/assets/images/product_solar_router_1797808476784.jpg': IMG_ROUTER,
+  '/src/assets/images/product_solar_speaker_1797808477395.jpg': IMG_SPEAKER,
+  '/src/assets/images/product_solar_lamp_1797808477362.jpg': IMG_LAMP,
+  '/assets/solar-hero.jpg': HERO_IMAGE,
+};
+
+/**
+ * Resolves stored image URLs so legacy /src/assets/images/* strings stored in
+ * Supabase rows automatically point to Vite-bundled production assets.
+ */
+export function resolveMediaUrl(url: string | null | undefined): string {
+  const trimmed = (url ?? '').trim();
+  if (!trimmed) return '';
+  return LEGACY_ASSET_MAP[trimmed] ?? trimmed;
+}
+
+export function friendlyNetworkError(err: unknown, context: 'account' | 'checkout' | 'general' = 'general'): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  if (/load failed|failed to fetch|networkerror|network request failed|fetch failed/i.test(raw)) {
+    if (context === 'account') {
+      return 'Could not reach the account server. Check your connection (or pause your VPN) and try again, or continue as a guest.';
+    }
+    if (context === 'checkout') {
+      return 'Could not connect to the payment server. Check your connection (or pause your VPN) and tap Pay again.';
+    }
+    return 'Network connection failed. Please check your internet (or pause your VPN) and try again.';
+  }
+  return raw || 'Something went wrong. Please try again.';
+}

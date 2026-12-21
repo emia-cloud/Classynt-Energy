@@ -30,6 +30,7 @@ import type {
   TrackedOrderSummary,
 } from '../types';
 import { convertFromNgn, slugify } from './format';
+import { friendlyNetworkError } from './media';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export const STORAGE_KEYS = {
@@ -800,7 +801,7 @@ export async function submitCheckout(
           }
         }
       }
-      throw new Error(detailedMessage);
+      throw new Error(friendlyNetworkError(detailedMessage, 'checkout'));
     }
     if (data?.mode === 'bank_transfer' && data?.orderRef) {
       return {

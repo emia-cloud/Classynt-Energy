@@ -12,13 +12,16 @@ import type {
   SupportClaim,
 } from '../types';
 
-export const HERO_IMAGE = '/src/assets/images/hero_solar_living_room_1797808477065.jpg';
-export const STORY_IMAGE = '/src/assets/images/story_solar_lifestyle_1797808476549.jpg';
+import {
+  HERO_IMAGE,
+  IMG_FAN,
+  IMG_LAMP,
+  IMG_ROUTER,
+  IMG_SPEAKER,
+  STORY_IMAGE,
+} from '../lib/media';
 
-export const IMG_FAN = '/src/assets/images/product_solar_fan_1797808475418.jpg';
-export const IMG_ROUTER = '/src/assets/images/product_solar_router_1797808476784.jpg';
-export const IMG_SPEAKER = '/src/assets/images/product_solar_speaker_1797808477395.jpg';
-export const IMG_LAMP = '/src/assets/images/product_solar_lamp_1797808477362.jpg';
+export { HERO_IMAGE, IMG_FAN, IMG_LAMP, IMG_ROUTER, IMG_SPEAKER, STORY_IMAGE };
 
 export const INITIAL_SETTINGS: StoreSettings = {
   brandName: 'Classynt Energy',

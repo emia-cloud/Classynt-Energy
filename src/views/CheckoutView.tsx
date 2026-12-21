@@ -21,6 +21,7 @@ import {
   normalizePhoneWithDialCode,
 } from '../data/regions';
 import { formatMoney, isSafeExternalUrl } from '../lib/format';
+import { friendlyNetworkError } from '../lib/media';
 import {
   resolveShippingFeeNgn,
   submitCheckout,
@@ -124,6 +125,7 @@ export function CheckoutView({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showGuestFallback, setShowGuestFallback] = useState(false);
 
   const lines = items
     .map((item) => {
@@ -225,9 +227,9 @@ export function CheckoutView({
     }
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const proceedCheckout = async (skipAccountCreation = false) => {
     setErrorMessage(null);
+    setShowGuestFallback(false);
 
     if (lines.length === 0) return setErrorMessage('Your bag is empty.');
     if (!selectedCountry) return setErrorMessage('Please choose an available delivery country.');
@@ -244,7 +246,7 @@ export function CheckoutView({
         'GhanaPostGPS Digital Address should look like GA-183-8164 (or leave blank if unsure).',
       );
     }
-    if (createAccount && !customer && accountPassword.length < 6) {
+    if (!skipAccountCreation && createAccount && !customer && accountPassword.length < 6) {
       return setErrorMessage('Your new account password must be at least 6 characters.');
     }
 
@@ -256,7 +258,7 @@ export function CheckoutView({
       let createdAccountEmail: string | undefined;
 
       // Optional account creation directly during checkout
-      if (createAccount && !customer) {
+      if (!skipAccountCreation && createAccount && !customer) {
         try {
           const initialAddress: SavedAddress = {
             id: `addr-${crypto.randomUUID().slice(0, 6)}`,
@@ -285,12 +287,8 @@ export function CheckoutView({
           }
           createdAccountEmail = customerEmail.trim().toLowerCase();
         } catch (authErr) {
-          // Non-blocking warning if email already exists so customer can still finish checkout
-          setErrorMessage(
-            authErr instanceof Error
-              ? `Account note: ${authErr.message} Uncheck "Create account" or sign in first.`
-              : 'Could not create account right now.',
-          );
+          setErrorMessage(friendlyNetworkError(authErr, 'account'));
+          setShowGuestFallback(true);
           setSubmitting(false);
           return;
         }
@@ -352,10 +350,15 @@ export function CheckoutView({
         createdAccountEmail,
       });
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Unable to start checkout.');
+      setErrorMessage(friendlyNetworkError(err, 'checkout'));
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void proceedCheckout(false);
   };
 
   if (lines.length === 0) {
@@ -778,12 +781,25 @@ export function CheckoutView({
           </section>
 
           {errorMessage && (
-            <p
+            <div
               role="alert"
-              className="rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] dark:bg-[#450a0a]/40 dark:text-[#FCA5A5]"
+              className="space-y-3 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] dark:bg-[#450a0a]/40 dark:text-[#FCA5A5]"
             >
-              {errorMessage}
-            </p>
+              <p>{errorMessage}</p>
+              {showGuestFallback && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateAccount(false);
+                    setShowGuestFallback(false);
+                    void proceedCheckout(true);
+                  }}
+                  className="inline-flex min-h-[38px] items-center rounded-full bg-ink px-4 text-xs font-medium text-canvas hover:opacity-90 cursor-pointer"
+                >
+                  Continue as guest &amp; pay now
+                </button>
+              )}
+            </div>
           )}
         </div>
 
