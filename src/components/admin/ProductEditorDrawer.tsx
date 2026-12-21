@@ -389,11 +389,15 @@ export function ProductEditorDrawer({
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-ink-secondary">Full description</label>
                 <textarea
-                  rows={4}
+                  rows={5}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Write product details, benefits, and usage notes. Tip: start lines with '- ' for bullets, or paste an image URL on its own line to display it inside the description."
                   className="mt-1 w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
                 />
+                <p className="mt-1 text-[11px] text-muted">
+                  Gallery photos also appear automatically in the visual Product Description section below the fold.
+                </p>
               </div>
             </div>
 

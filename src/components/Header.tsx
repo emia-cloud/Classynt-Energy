@@ -68,12 +68,12 @@ export function Header({
       )}
 
       <header className="border-b border-line bg-canvas/90 backdrop-blur-md transition-colors">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
           {/* Brand wordmark */}
           <button
             type="button"
             onClick={() => run(onGoHome)}
-            className="font-display text-lg font-semibold tracking-tight text-ink whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-80"
+            className="min-w-0 truncate font-display text-base sm:text-lg font-semibold tracking-tight text-ink whitespace-nowrap cursor-pointer transition-opacity hover:opacity-80"
           >
             {brandName}
           </button>

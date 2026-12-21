@@ -4,6 +4,8 @@ import schemaSql from '../../../supabase/schema.sql?raw';
 import createCheckoutFn from '../../../supabase/functions/create-flutterwave-checkout/index.ts?raw';
 import verifyPaymentFn from '../../../supabase/functions/verify-flutterwave-payment/index.ts?raw';
 import webhookFn from '../../../supabase/functions/flutterwave-webhook/index.ts?raw';
+import manageStaffFn from '../../../supabase/functions/manage-staff/index.ts?raw';
+import notifyWhatsappFn from '../../../supabase/functions/notify-whatsapp/index.ts?raw';
 import htaccessContent from '../../../public/.htaccess?raw';
 import type { AuditLogEntry } from '../../types';
 import { AuditLogsPanel } from './OperationsPanels';
@@ -51,6 +53,24 @@ const EDGE_FUNCTIONS: AssetItem[] = [
     content: webhookFn,
     hint: 'Turn OFF "Verify JWT" in Edge Function settings for this webhook.',
   },
+  {
+    id: 'manage-staff',
+    label: 'manage-staff',
+    filename: 'manage-staff-index.ts',
+    description:
+      'Lets admins add/invite staff, change roles, disable/enable accounts, and send password resets from the Team tab.',
+    content: manageStaffFn,
+    hint: 'Keep "Verify JWT" ON (required so only signed-in admins can manage staff).',
+  },
+  {
+    id: 'notify-whatsapp',
+    label: 'notify-whatsapp',
+    filename: 'notify-whatsapp-index.ts',
+    description:
+      'Optional helper function that sends instant WhatsApp order alerts via Meta Cloud API or free CallMeBot.',
+    content: notifyWhatsappFn,
+    hint: 'Keep "Verify JWT" ON. Optional — deploy only if you want WhatsApp order alerts.',
+  },
 ];
 
 function downloadTextFile(filename: string, content: string) {
@@ -91,7 +111,7 @@ export function SetupPanel({
         </h2>
         <p className="mt-1.5 text-sm text-muted">
           Go to <strong>Supabase Dashboard → Edge Functions → Secrets</strong>. The first 3 are
-          required; the Resend keys are optional for automatic order confirmation emails.
+          required; the Resend keys (email) and WhatsApp keys (order alerts) are optional.
         </p>
         <div className="mt-4 overflow-x-auto rounded-xl border border-line">
           <table className="w-full min-w-[480px] text-left text-xs">
@@ -128,6 +148,36 @@ export function SetupPanel({
                 <td className="px-4 py-2.5 font-mono text-ink">RESEND_FROM_EMAIL (optional)</td>
                 <td className="px-4 py-2.5 text-muted">e.g. orders@energy.classynt.com</td>
               </tr>
+              <tr>
+                <td className="px-4 py-2.5 font-mono text-ink">WHATSAPP_CLOUD_TOKEN (optional)</td>
+                <td className="px-4 py-2.5 text-muted">
+                  Meta WhatsApp Cloud API permanent access token for order alerts
+                </td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2.5 font-mono text-ink">WHATSAPP_PHONE_NUMBER_ID (optional)</td>
+                <td className="px-4 py-2.5 text-muted">
+                  Meta WhatsApp Business Phone Number ID
+                </td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2.5 font-mono text-ink">ADMIN_WHATSAPP_NUMBER (optional)</td>
+                <td className="px-4 py-2.5 text-muted">
+                  Your WhatsApp number with country code, digits only (e.g. 2348012345678)
+                </td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2.5 font-mono text-ink">CALLMEBOT_PHONE (optional)</td>
+                <td className="px-4 py-2.5 text-muted">
+                  Free alternative alert: your registered WhatsApp number with country code
+                </td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2.5 font-mono text-ink">CALLMEBOT_API_KEY (optional)</td>
+                <td className="px-4 py-2.5 text-muted">
+                  Free alternative alert: API key sent by CallMeBot on WhatsApp
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -136,11 +186,15 @@ export function SetupPanel({
       {/* Step 2: Edge Functions */}
       <section className="rounded-2xl border border-line bg-surface p-6">
         <h2 className="font-display text-base font-semibold text-ink">
-          2. Redeploy the 3 Edge Functions (Verify JWT = OFF)
+          2. Deploy / Redeploy Edge Functions
         </h2>
         <p className="mt-1.5 text-sm text-muted">
-          Paste each updated function in{' '}
-          <strong>Supabase Dashboard → Edge Functions → Edit</strong> and click Deploy.
+          To update an existing function, open{' '}
+          <strong>Supabase Dashboard → Edge Functions → Edit</strong>. To add a new one (like{' '}
+          <code className="font-mono text-xs text-ink">manage-staff</code> or{' '}
+          <code className="font-mono text-xs text-ink">notify-whatsapp</code>), click{' '}
+          <strong>Deploy a new function → Via Editor</strong>, give it the exact name below, paste
+          the code, and click Deploy. Check each function&apos;s <strong>Verify JWT</strong> note.
         </p>
 
         <div className="mt-4 divide-y divide-line">

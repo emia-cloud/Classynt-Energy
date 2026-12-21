@@ -7,10 +7,70 @@ import type {
   ShippingCountry,
   StoreSettings,
 } from '../types';
-import { CATEGORY_LABELS, formatDate, formatMoney, getDiscountPercent } from '../lib/format';
+import { CATEGORY_LABELS, formatDate, formatMoney, getDiscountPercent, isSafeMediaUrl } from '../lib/format';
 import { submitReview, subscribeNewsletter } from '../lib/contentService';
 import { trackViewContent } from '../lib/analytics';
 import { ProductImage } from '../components/ProductImage';
+
+type DescriptionBlock =
+  | { type: 'paragraph'; text: string }
+  | { type: 'list'; items: string[] }
+  | { type: 'image'; url: string; alt: string };
+
+const STANDALONE_IMAGE_RE = /^(\/[^\s]+|https?:\/\/[^\s]+\.(?:png|jpe?g|webp|gif|avif)(?:\?[^\s]*)?)$/i;
+const MARKDOWN_IMAGE_RE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+
+function parseDescriptionBlocks(raw: string): DescriptionBlock[] {
+  const lines = raw.split(/\r?\n/);
+  const blocks: DescriptionBlock[] = [];
+  let listBuffer: string[] = [];
+
+  const flushList = () => {
+    if (listBuffer.length > 0) {
+      blocks.push({ type: 'list', items: listBuffer });
+      listBuffer = [];
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      continue;
+    }
+
+    const mdMatch = line.match(MARKDOWN_IMAGE_RE);
+    if (mdMatch) {
+      const candidateUrl = mdMatch[2].trim();
+      if (isSafeMediaUrl(candidateUrl)) {
+        flushList();
+        blocks.push({
+          type: 'image',
+          url: candidateUrl,
+          alt: mdMatch[1].trim() || 'Product highlight',
+        });
+        continue;
+      }
+    }
+
+    if (STANDALONE_IMAGE_RE.test(line) && isSafeMediaUrl(line)) {
+      flushList();
+      blocks.push({ type: 'image', url: line, alt: 'Product highlight' });
+      continue;
+    }
+
+    if (/^[-•*]\s+/.test(line)) {
+      listBuffer.push(line.replace(/^[-•*]\s+/, '').trim());
+      continue;
+    }
+
+    flushList();
+    blocks.push({ type: 'paragraph', text: line });
+  }
+
+  flushList();
+  return blocks;
+}
 
 interface ProductDetailViewProps {
   product: Product;
@@ -89,6 +149,41 @@ export function ProductDetailView({
       : 0;
 
   const whatsappDigits = settings.whatsappNumber.replace(/[^\d]/g, '');
+
+  const descriptionBlocks = useMemo(
+    () => parseDescriptionBlocks(product.description || ''),
+    [product.description],
+  );
+
+  const shortIntro = useMemo(() => {
+    const firstParagraph = descriptionBlocks.find((b) => b.type === 'paragraph');
+    if (firstParagraph && firstParagraph.type === 'paragraph') {
+      return firstParagraph.text;
+    }
+    return product.shortTagline || '';
+  }, [descriptionBlocks, product.shortTagline]);
+
+  const visualHighlights = useMemo(() => {
+    const validImages = gallery.filter(Boolean);
+    if (validImages.length === 0) return [];
+    return validImages.map((img, idx) => {
+      const specSlice = product.specs.slice(idx * 2, idx * 2 + 2);
+      const heading =
+        idx === 0
+          ? `Designed for reliable daily power`
+          : idx === 1
+            ? `Built for performance & durability`
+            : `Detail view ${idx + 1}`;
+      const body =
+        idx === 0
+          ? product.shortTagline ||
+            `${product.title} delivers dependable solar-powered operation engineered for homes, offices, and off-grid spaces across Nigeria and Ghana.`
+          : specSlice.length > 0
+            ? specSlice.map((s) => `${s.label}: ${s.value}`).join(' · ')
+            : `Every ${product.title} unit is carefully inspected before dispatch via ${settings.logisticsPartner}.`;
+      return { img, heading, body, specs: specSlice };
+    });
+  }, [gallery, product.shortTagline, product.specs, product.title, settings.logisticsPartner]);
 
   const handleReviewSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -242,9 +337,11 @@ export function ProductDetailView({
               </div>
             )}
 
-            <p className="mt-6 text-sm leading-relaxed text-ink-secondary sm:text-base">
-              {product.description}
-            </p>
+            {shortIntro && (
+              <p className="mt-6 text-sm leading-relaxed text-ink-secondary sm:text-base line-clamp-3">
+                {shortIntro}
+              </p>
+            )}
 
             {/* Purchase Controls */}
             <div className="mt-8 flex items-center gap-2.5">
@@ -393,6 +490,105 @@ export function ProductDetailView({
           </div>
         </div>
       </div>
+
+      {/* Product Description & Visual Highlights */}
+      <section
+        id="description"
+        className="mt-16 overflow-hidden border-t border-line pt-12 sm:mt-20"
+      >
+        <div className="max-w-3xl">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-ink">
+            Product Description
+          </h2>
+          <p className="mt-1.5 text-sm text-muted">
+            Key details, usage notes, and visual highlights for {product.title}.
+          </p>
+
+          {descriptionBlocks.length > 0 && (
+            <div className="mt-6 space-y-5 text-sm leading-relaxed text-ink-secondary sm:text-base">
+              {descriptionBlocks.map((block, idx) => {
+                if (block.type === 'image') {
+                  return (
+                    <figure key={`desc-img-${idx}`} className="overflow-hidden rounded-3xl border border-line bg-well">
+                      <img
+                        src={block.url}
+                        alt={block.alt}
+                        loading="lazy"
+                        className="h-auto w-full object-cover"
+                      />
+                      {block.alt && block.alt !== 'Product highlight' && (
+                        <figcaption className="px-4 py-2.5 text-xs text-muted">
+                          {block.alt}
+                        </figcaption>
+                      )}
+                    </figure>
+                  );
+                }
+                if (block.type === 'list') {
+                  return (
+                    <ul key={`desc-list-${idx}`} className="list-disc space-y-2 pl-5">
+                      {block.items.map((item, itemIdx) => (
+                        <li key={itemIdx}>{item}</li>
+                      ))}
+                    </ul>
+                  );
+                }
+                return <p key={`desc-p-${idx}`}>{block.text}</p>;
+              })}
+            </div>
+          )}
+        </div>
+
+        {visualHighlights.length > 0 && (
+          <div className="mt-12 space-y-10">
+            {visualHighlights.map((highlight, idx) => (
+              <div
+                key={`${highlight.img}-${idx}`}
+                className="grid grid-cols-1 items-center gap-6 overflow-hidden rounded-3xl border border-line bg-surface p-4 sm:gap-10 sm:p-6 lg:grid-cols-12"
+              >
+                <div
+                  className={`min-w-0 overflow-hidden rounded-2xl bg-well aspect-[4/3] lg:col-span-6 ${
+                    idx % 2 === 1 ? 'lg:order-2' : ''
+                  }`}
+                >
+                  <ProductImage
+                    src={highlight.img}
+                    alt={`${product.title} visual highlight ${idx + 1}`}
+                    objectPosition={product.imagePosition}
+                    fallbackLabel={product.title}
+                    className="h-full w-full"
+                  />
+                </div>
+                <div
+                  className={`min-w-0 space-y-3 px-1 sm:px-3 lg:col-span-6 ${
+                    idx % 2 === 1 ? 'lg:order-1' : ''
+                  }`}
+                >
+                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
+                    Highlight {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <h3 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                    {highlight.heading}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-ink-secondary">
+                    {highlight.body}
+                  </p>
+                  {highlight.specs.length > 0 && (
+                    <dl className="grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-2">
+                      {highlight.specs.map((spec) => (
+                        <div key={spec.label} className="min-w-0">
+                          <dt className="text-xs text-muted">{spec.label}</dt>
+                          <dd className="mt-0.5 text-sm font-semibold text-ink">{spec.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Customer Reviews Section */}
       <section id="reviews" className="mt-20 border-t border-line pt-12">

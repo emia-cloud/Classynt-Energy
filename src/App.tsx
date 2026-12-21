@@ -462,7 +462,7 @@ export default function App() {
     (Boolean(settings.ga4MeasurementId.trim()) || Boolean(settings.metaPixelId.trim()) || route.view === 'home');
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink transition-colors duration-200">
+    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-canvas text-ink transition-colors duration-200">
       <Header
         brandName={settings.brandName}
         announcementText={settings.announcementText}
