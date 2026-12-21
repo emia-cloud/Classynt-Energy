@@ -587,16 +587,12 @@ export async function signInStaff(email: string, password: string): Promise<Staf
   if (error || !data.user) {
     const rawMsg = error?.message ?? 'Sign in failed.';
     if (/invalid login credentials/i.test(rawMsg)) {
-      throw new Error(
-        'Invalid email or password. Make sure this staff account exists in Supabase Auth -> Users with email confirmed, and double-check your password.',
-      );
+      throw new Error('Invalid email or password. Please try again.');
     }
     if (/email not confirmed/i.test(rawMsg)) {
-      throw new Error(
-        'This email is not confirmed yet. Confirm it in Supabase Auth -> Users or check your inbox.',
-      );
+      throw new Error('Please confirm your email address before signing in.');
     }
-    throw new Error(rawMsg);
+    throw new Error('Unable to sign in right now. Please try again.');
   }
 
   const { data: profile, error: profileErr } = await supabase
@@ -606,18 +602,9 @@ export async function signInStaff(email: string, password: string): Promise<Staf
     .eq('active', true)
     .maybeSingle();
 
-  if (profileErr) {
+  if (profileErr || !profile) {
     await supabase.auth.signOut();
-    throw new Error(
-      `Could not verify staff profile (${profileErr.code ?? 'error'}): ${profileErr.message}`,
-    );
-  }
-
-  if (!profile) {
-    await supabase.auth.signOut();
-    throw new Error(
-      `No active staff_profiles row found for ${data.user.email ?? 'this user'} (UUID: ${data.user.id}).`,
-    );
+    throw new Error('This account does not have staff access.');
   }
 
   return {
