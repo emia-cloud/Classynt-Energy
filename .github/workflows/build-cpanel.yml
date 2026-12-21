@@ -13,23 +13,25 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
+          bun-version: latest
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: bun install --frozen-lockfile || bun install
 
       - name: Build production storefront (dist/)
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_FLUTTERWAVE_PUBLIC_KEY: ${{ secrets.VITE_FLUTTERWAVE_PUBLIC_KEY }}
-        run: npm run build
+        run: bun run build
 
       - name: Package dist/ contents into classynt-cpanel.zip (includes .htaccess)
         run: |
+          test -f dist/index.html
+          test -f dist/.htaccess
           cd dist
           zip -r ../classynt-cpanel.zip . -x "*.DS_Store"
 
