@@ -245,7 +245,9 @@ export function SetupPanel({
             <div>
               <p className="font-mono text-sm font-medium text-ink">schema.sql (safe to re-run)</p>
               <p className="mt-0.5 text-xs text-muted">
-                Creates all new tables, guarantees store_settings row id=1, adds atomic stock deduction, promo codes, reviews, guides, FAQs, quotes, claims &amp; audit logs.
+                Creates all tables (including staff-only product_suppliers for Alibaba links &amp;
+                wholesale costs), adds China → Nigeria procurement tracking on orders, guarantees
+                store_settings row id=1, and keeps stock deduction &amp; RLS up to date.
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">

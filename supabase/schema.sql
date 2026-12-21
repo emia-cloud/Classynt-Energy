@@ -170,6 +170,20 @@ alter table public.products add constraint products_category_check
 create index if not exists idx_products_category_active on public.products (category, active);
 create index if not exists idx_products_featured on public.products (featured) where active = true;
 
+-- 4b. Staff-Only Supplier & Logistics Records (never exposed to public shoppers)
+create table if not exists public.product_suppliers (
+  product_id uuid primary key references public.products(id) on delete cascade,
+  supplier_url text not null default '',
+  supplier_name text not null default '',
+  supplier_sku text not null default '',
+  cost_usd numeric(12, 2) not null default 0,
+  weight_kg numeric(10, 2) not null default 0,
+  china_shipping_usd numeric(12, 2) not null default 0,
+  logistics_cost_ngn numeric(12, 2) not null default 0,
+  supplier_notes text not null default '',
+  updated_at timestamptz not null default now()
+);
+
 -- 5. Customer Accounts & Wishlists
 create table if not exists public.customer_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -263,6 +277,9 @@ alter table public.orders add column if not exists refund_amount_ngn numeric(12,
 alter table public.orders add column if not exists refund_reason text;
 alter table public.orders add column if not exists refunded_at timestamptz;
 alter table public.orders add column if not exists stock_deducted boolean not null default false;
+alter table public.orders add column if not exists procurement_status text not null default 'not_ordered';
+alter table public.orders add column if not exists supplier_order_ref text;
+alter table public.orders add column if not exists china_tracking_number text;
 alter table public.orders drop constraint if exists orders_payment_status_check;
 alter table public.orders add constraint orders_payment_status_check
   check (payment_status in ('pending', 'paid', 'failed', 'refunded'));
@@ -573,6 +590,7 @@ alter table public.store_settings enable row level security;
 alter table public.shipping_countries enable row level security;
 alter table public.shipping_zone_rates enable row level security;
 alter table public.products enable row level security;
+alter table public.product_suppliers enable row level security;
 alter table public.customer_profiles enable row level security;
 alter table public.customer_wishlist enable row level security;
 alter table public.promo_codes enable row level security;
@@ -596,7 +614,7 @@ grant select on public.store_settings, public.shipping_countries, public.shippin
 grant insert on public.product_reviews, public.bulk_quotes, public.support_claims, public.newsletter_subscribers to anon, authenticated;
 grant select, insert, update, delete on public.customer_profiles, public.customer_wishlist to authenticated;
 grant select on public.staff_profiles to authenticated;
-grant select, insert, update, delete on public.products, public.shipping_countries, public.shipping_zone_rates, public.orders, public.order_items, public.promo_codes, public.product_reviews, public.solar_guides, public.faqs, public.bulk_quotes, public.support_claims, public.newsletter_subscribers, public.audit_logs, public.staff_profiles to authenticated;
+grant select, insert, update, delete on public.products, public.product_suppliers, public.shipping_countries, public.shipping_zone_rates, public.orders, public.order_items, public.promo_codes, public.product_reviews, public.solar_guides, public.faqs, public.bulk_quotes, public.support_claims, public.newsletter_subscribers, public.audit_logs, public.staff_profiles to authenticated;
 grant insert, update on public.store_settings to authenticated;
 
 -- Staff policies
@@ -633,6 +651,10 @@ drop policy if exists "public_read_active_products" on public.products;
 create policy "public_read_active_products" on public.products for select to anon, authenticated using (active = true or public.is_active_staff());
 drop policy if exists "staff_manage_products" on public.products;
 create policy "staff_manage_products" on public.products for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+-- Staff-only Product Suppliers (wholesale links, USD cost, logistics notes)
+drop policy if exists "staff_manage_product_suppliers" on public.product_suppliers;
+create policy "staff_manage_product_suppliers" on public.product_suppliers for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
 -- Customer profiles & wishlist
 drop policy if exists "customer_manage_own_profile" on public.customer_profiles;

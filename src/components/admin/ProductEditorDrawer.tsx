@@ -1,19 +1,27 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Plus, Trash2, Upload, X } from 'lucide-react';
-import type { Product, ProductCategory, ProductSpec, ProductVariant } from '../../types';
+import { ExternalLink, Plus, Trash2, Upload, X } from 'lucide-react';
+import type {
+  Product,
+  ProductCategory,
+  ProductSpec,
+  ProductSupplierInfo,
+  ProductVariant,
+} from '../../types';
 import { CATEGORY_OPTIONS, isSafeMediaUrl, slugify } from '../../lib/format';
-import { saveProduct, uploadProductImage } from '../../lib/dataService';
+import { saveProduct, saveProductSupplier, uploadProductImage } from '../../lib/dataService';
 import { ProductImage } from '../ProductImage';
 
 interface ProductEditorDrawerProps {
   product: Product | null;
+  supplierInfo?: ProductSupplierInfo | null;
   onClose: () => void;
-  onSaved: (product: Product) => void;
+  onSaved: (product: Product, supplier?: ProductSupplierInfo) => void;
   onDelete?: (productId: string) => Promise<void>;
 }
 
 export function ProductEditorDrawer({
   product,
+  supplierInfo,
   onClose,
   onSaved,
   onDelete,
@@ -49,6 +57,17 @@ export function ProductEditorDrawer({
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Staff-only supplier & China -> Nigeria logistics tracking
+  const [supplierUrl, setSupplierUrl] = useState(supplierInfo?.supplierUrl ?? '');
+  const [supplierName, setSupplierName] = useState(supplierInfo?.supplierName ?? '');
+  const [supplierSku, setSupplierSku] = useState(supplierInfo?.supplierSku ?? '');
+  const [costUsd, setCostUsd] = useState(supplierInfo?.costUsd ? String(supplierInfo.costUsd) : '');
+  const [weightKg, setWeightKg] = useState(supplierInfo?.weightKg ? String(supplierInfo.weightKg) : '');
+  const [logisticsCostNgn, setLogisticsCostNgn] = useState(
+    supplierInfo?.logisticsCostNgn ? String(supplierInfo.logisticsCostNgn) : '',
+  );
+  const [supplierNotes, setSupplierNotes] = useState(supplierInfo?.supplierNotes ?? '');
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>, addToGallery = false) => {
     const file = e.target.files?.[0];
@@ -151,7 +170,28 @@ export function ProductEditorDrawer({
         variants: variants.filter((v) => v.label.trim()),
         imagePosition: product?.imagePosition,
       });
-      onSaved(saved);
+      let savedSupplier: ProductSupplierInfo | undefined;
+      if (
+        supplierUrl.trim() ||
+        supplierName.trim() ||
+        supplierSku.trim() ||
+        costUsd.trim() ||
+        logisticsCostNgn.trim() ||
+        supplierNotes.trim()
+      ) {
+        savedSupplier = await saveProductSupplier({
+          productId: saved.id,
+          supplierUrl,
+          supplierName,
+          supplierSku,
+          costUsd: Number(costUsd) || 0,
+          weightKg: Number(weightKg) || 0,
+          chinaShippingUsd: supplierInfo?.chinaShippingUsd ?? 0,
+          logisticsCostNgn: Number(logisticsCostNgn) || 0,
+          supplierNotes,
+        });
+      }
+      onSaved(saved, savedSupplier);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save product.');
     } finally {
@@ -524,6 +564,90 @@ export function ProductEditorDrawer({
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* Staff-only Supplier & China Logistics Tracking */}
+            <div className="border-t border-line pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold text-ink">
+                    Supplier Link &amp; China Logistics (Staff Only)
+                  </span>
+                  <p className="text-[11px] text-muted">
+                    Never visible to shoppers. Shown inside Orders so you can reorder from the exact
+                    supplier.
+                  </p>
+                </div>
+                {supplierUrl.trim() && isSafeMediaUrl(supplierUrl.trim()) && (
+                  <a
+                    href={supplierUrl.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-[11px] font-medium text-ink hover:border-ink"
+                  >
+                    <span>Open supplier</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+              <input
+                type="url"
+                value={supplierUrl}
+                onChange={(e) => setSupplierUrl(e.target.value)}
+                placeholder="Alibaba / Supplier product URL (https://...)"
+                className="min-h-[38px] w-full rounded-lg border border-line bg-canvas px-3 text-xs text-ink"
+              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={supplierName}
+                  onChange={(e) => setSupplierName(e.target.value)}
+                  placeholder="Supplier store name"
+                  className="min-h-[38px] rounded-lg border border-line bg-canvas px-3 text-xs text-ink"
+                />
+                <input
+                  type="text"
+                  value={supplierSku}
+                  onChange={(e) => setSupplierSku(e.target.value)}
+                  placeholder="Supplier ID / model code"
+                  className="min-h-[38px] rounded-lg border border-line bg-canvas px-3 font-mono text-xs text-ink"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={costUsd}
+                  onChange={(e) => setCostUsd(e.target.value)}
+                  placeholder="Cost ($)"
+                  className="min-h-[38px] rounded-lg border border-line bg-canvas px-2.5 font-mono text-xs text-ink"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step="0.1"
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                  placeholder="Weight (kg)"
+                  className="min-h-[38px] rounded-lg border border-line bg-canvas px-2.5 font-mono text-xs text-ink"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={logisticsCostNgn}
+                  onChange={(e) => setLogisticsCostNgn(e.target.value)}
+                  placeholder="Logistics (₦)"
+                  className="min-h-[38px] rounded-lg border border-line bg-canvas px-2.5 font-mono text-xs text-ink"
+                />
+              </div>
+              <input
+                type="text"
+                value={supplierNotes}
+                onChange={(e) => setSupplierNotes(e.target.value)}
+                placeholder="Notes (e.g. Guangzhou warehouse, UK plug, color note)"
+                className="min-h-[38px] w-full rounded-lg border border-line bg-canvas px-3 text-xs text-ink"
+              />
             </div>
 
             {/* Visibility toggles */}

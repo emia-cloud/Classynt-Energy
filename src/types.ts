@@ -22,6 +22,67 @@ export type FulfillmentStatus =
   | 'delivered'
   | 'cancelled';
 
+export type ProcurementStatus =
+  | 'not_ordered'
+  | 'ordered_from_supplier'
+  | 'at_china_warehouse'
+  | 'in_transit_to_ng'
+  | 'received_in_ng';
+
+export interface ProductSupplierInfo {
+  productId: string;
+  supplierUrl: string;
+  supplierName: string;
+  supplierSku: string;
+  costUsd: number;
+  weightKg: number;
+  chinaShippingUsd: number;
+  logisticsCostNgn: number;
+  supplierNotes: string;
+  updatedAt: string;
+}
+
+export interface AlibabaRawImport {
+  id: string;
+  sourceUrl: string;
+  supplierName?: string;
+  rawTitle: string;
+  priceUsd?: number;
+  supplierSku?: string;
+  weightKg?: number;
+  images: string[];
+  descriptionImages: string[];
+  descriptionText: string;
+  specs: ProductSpec[];
+  variants: Array<{ label: string; priceUsd?: number }>;
+  capturedAt: string;
+}
+
+export interface TitleReplaceRule {
+  find: string;
+  replace: string;
+}
+
+export interface ImportRules {
+  stripWords: string[];
+  replaceRules: TitleReplaceRule[];
+  brandPrefix: string;
+  skuPrefix: string;
+  maxTitleWords: number;
+  usdToNgnRate: number;
+  chinaDomesticShippingUsd: number;
+  freightMode: 'per_kg' | 'flat_ngn';
+  freightUsdPerKg: number;
+  flatLogisticsNgn: number;
+  customsBufferPercent: number;
+  markupPercent: number;
+  roundToNearestNgn: number;
+  compareAtMarkupPercent: number;
+  defaultCategory: ProductCategory;
+  defaultStockQuantity: number;
+  defaultLeadTimeNote: string;
+}
+
 export interface ProductSpec {
   label: string;
   value: string;
@@ -190,6 +251,9 @@ export interface Order {
   flwTransactionId: string | null;
   carrierName: string;
   trackingNumber: string | null;
+  procurementStatus?: ProcurementStatus;
+  supplierOrderRef?: string | null;
+  chinaTrackingNumber?: string | null;
   staffNotes: string | null;
   stockDeducted?: boolean;
   createdAt: string;

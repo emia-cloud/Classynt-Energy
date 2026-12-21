@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Printer, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Printer, X } from 'lucide-react';
 import type {
   FulfillmentStatus,
   Order,
   PaymentStatus,
+  ProcurementStatus,
+  ProductSupplierInfo,
   RefundStatus,
   StoreSettings,
 } from '../../types';
@@ -14,13 +16,16 @@ import {
   formatDate,
   formatRawCurrency,
   getPaymentTextColor,
+  isSafeMediaUrl,
 } from '../../lib/format';
+import { PROCUREMENT_LABELS, PROCUREMENT_OPTIONS } from '../../lib/alibabaImporter';
 import { updateOrderFulfillment } from '../../lib/dataService';
 import { InvoiceModal } from '../InvoiceModal';
 
 interface OrderDetailDrawerProps {
   order: Order;
   settings: StoreSettings;
+  suppliersMap?: Record<string, ProductSupplierInfo>;
   onClose: () => void;
   onUpdated: (order: Order) => void;
 }
@@ -36,11 +41,23 @@ const STATUS_OPTIONS: FulfillmentStatus[] = [
 const PAYMENT_OPTIONS: PaymentStatus[] = ['pending', 'paid', 'failed', 'refunded'];
 const REFUND_OPTIONS: RefundStatus[] = ['none', 'requested', 'partial', 'refunded'];
 
-export function OrderDetailDrawer({ order, settings, onClose, onUpdated }: OrderDetailDrawerProps) {
+export function OrderDetailDrawer({
+  order,
+  settings,
+  suppliersMap = {},
+  onClose,
+  onUpdated,
+}: OrderDetailDrawerProps) {
   const [fulfillmentStatus, setFulfillmentStatus] = useState<FulfillmentStatus>(
     order.fulfillmentStatus,
   );
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(order.paymentStatus);
+  const [procurementStatus, setProcurementStatus] = useState<ProcurementStatus>(
+    order.procurementStatus ?? 'not_ordered',
+  );
+  const [supplierOrderRef, setSupplierOrderRef] = useState(order.supplierOrderRef ?? '');
+  const [chinaTrackingNumber, setChinaTrackingNumber] = useState(order.chinaTrackingNumber ?? '');
+  const [copiedSupplierOrder, setCopiedSupplierOrder] = useState(false);
   const [refundStatus, setRefundStatus] = useState<RefundStatus>(order.refundStatus);
   const [refundAmountNgn, setRefundAmountNgn] = useState(String(order.refundAmountNgn || 0));
   const [refundReason, setRefundReason] = useState(order.refundReason ?? '');
@@ -51,6 +68,29 @@ export function OrderDetailDrawer({ order, settings, onClose, onUpdated }: Order
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const handleCopySupplierSummary = async () => {
+    const lines = order.items.map((item) => {
+      const sup = item.productId ? suppliersMap[item.productId] : undefined;
+      return [
+        `- ${item.productTitle}${item.variantLabel ? ` (${item.variantLabel})` : ''} × ${item.quantity}`,
+        sup?.supplierSku ? `  Supplier ID: ${sup.supplierSku}` : '',
+        sup?.supplierName ? `  Supplier: ${sup.supplierName}` : '',
+        sup?.supplierUrl ? `  Link: ${sup.supplierUrl}` : '',
+        sup?.supplierNotes ? `  Note: ${sup.supplierNotes}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    });
+    const text = `Order ${order.orderRef} Procurement List\nDestination: ${order.stateRegion}, ${order.countryCode}\n\n${lines.join('\n\n')}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSupplierOrder(true);
+      window.setTimeout(() => setCopiedSupplierOrder(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -59,6 +99,9 @@ export function OrderDetailDrawer({ order, settings, onClose, onUpdated }: Order
       const updated = await updateOrderFulfillment(order.id, {
         fulfillmentStatus,
         paymentStatus,
+        procurementStatus,
+        supplierOrderRef: supplierOrderRef.trim() || null,
+        chinaTrackingNumber: chinaTrackingNumber.trim() || null,
         refundStatus,
         refundAmountNgn: Number(refundAmountNgn) || 0,
         refundReason: refundReason.trim() || null,
@@ -180,24 +223,51 @@ export function OrderDetailDrawer({ order, settings, onClose, onUpdated }: Order
               <section className="border-t border-line pt-4">
                 <p className="text-xs font-semibold text-ink">Items &amp; Totals</p>
                 <ul className="mt-2 divide-y divide-line text-sm">
-                  {order.items.map((item, idx) => (
-                    <li key={idx} className="flex items-center justify-between py-2.5">
-                      <div>
-                        <p className="font-medium text-ink">
-                          {item.productTitle}
-                          {item.variantLabel ? (
-                            <span className="ml-1 text-xs text-muted">({item.variantLabel})</span>
-                          ) : null}
-                        </p>
-                        <p className="font-mono text-xs text-muted">
-                          {item.productSku} · Qty {item.quantity}
-                        </p>
-                      </div>
-                      <span className="font-mono text-ink tabular-nums">
-                        {formatRawCurrency(item.lineTotalNgn, 'NGN')}
-                      </span>
-                    </li>
-                  ))}
+                  {order.items.map((item, idx) => {
+                    const sup = item.productId ? suppliersMap[item.productId] : undefined;
+                    return (
+                      <li key={idx} className="py-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="font-medium text-ink">
+                              {item.productTitle}
+                              {item.variantLabel ? (
+                                <span className="ml-1 text-xs text-muted">({item.variantLabel})</span>
+                              ) : null}
+                            </p>
+                            <p className="font-mono text-xs text-muted">
+                              {item.productSku} · Qty {item.quantity}
+                            </p>
+                          </div>
+                          <span className="font-mono text-ink tabular-nums">
+                            {formatRawCurrency(item.lineTotalNgn, 'NGN')}
+                          </span>
+                        </div>
+                        {sup && (sup.supplierUrl || sup.supplierName || sup.costUsd > 0) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-well/60 px-2.5 py-1.5 text-[11px]">
+                            <span className="text-muted">
+                              {sup.supplierName || 'Supplier'}
+                              {sup.costUsd > 0 ? ` · $${sup.costUsd}/unit` : ''}
+                              {sup.logisticsCostNgn > 0
+                                ? ` · ~${formatRawCurrency(sup.logisticsCostNgn, 'NGN')} freight`
+                                : ''}
+                            </span>
+                            {sup.supplierUrl && isSafeMediaUrl(sup.supplierUrl) && (
+                              <a
+                                href={sup.supplierUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                              >
+                                <span>Order from supplier</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
                 <div className="mt-3 space-y-1 border-t border-line pt-3 text-xs text-muted">
                   <div className="flex justify-between">
@@ -285,6 +355,57 @@ export function OrderDetailDrawer({ order, settings, onClose, onUpdated }: Order
                     placeholder="GIGL-LG-XXXXXX"
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-sm text-ink focus:border-ink focus:outline-none"
                   />
+                </div>
+
+                {/* Supplier Procurement & China -> Nigeria Logistics */}
+                <div className="rounded-2xl border border-accent/30 bg-well/40 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-ink">
+                      Supplier Procurement (China → Nigeria)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySupplierSummary()}
+                      className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:border-ink cursor-pointer"
+                    >
+                      {copiedSupplierOrder ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedSupplierOrder ? 'Copied list' : 'Copy for supplier'}</span>
+                    </button>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-muted">Procurement stage</label>
+                    <select
+                      value={procurementStatus}
+                      onChange={(e) => setProcurementStatus(e.target.value as ProcurementStatus)}
+                      className="mt-1 min-h-[38px] w-full rounded-lg border border-line bg-surface px-2.5 text-xs text-ink"
+                    >
+                      {PROCUREMENT_OPTIONS.map((p) => (
+                        <option key={p} value={p}>
+                          {PROCUREMENT_LABELS[p]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={supplierOrderRef}
+                      onChange={(e) => setSupplierOrderRef(e.target.value)}
+                      placeholder="Alibaba order ID"
+                      className="min-h-[38px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                    <input
+                      type="text"
+                      value={chinaTrackingNumber}
+                      onChange={(e) => setChinaTrackingNumber(e.target.value)}
+                      placeholder="China → NG waybill"
+                      className="min-h-[38px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </div>
                 </div>
 
                 {/* Refund Tracking */}

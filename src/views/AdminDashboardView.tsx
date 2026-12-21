@@ -22,8 +22,10 @@ import {
   Upload,
   UserCog,
   Users,
+  Wand2,
 } from 'lucide-react';
 import type {
+  AlibabaRawImport,
   AuditLogEntry,
   BulkQuote,
   CurrencyCode,
@@ -33,6 +35,7 @@ import type {
   Order,
   Product,
   ProductReview,
+  ProductSupplierInfo,
   PromoCode,
   ShippingCountry,
   ShippingZoneRate,
@@ -56,6 +59,7 @@ import {
   deleteProduct,
   deleteShippingZoneRate,
   fetchOrders,
+  fetchProductSuppliers,
   getActiveStaffSession,
   resetPreviewData,
   saveProduct,
@@ -66,6 +70,11 @@ import {
   signInStaff,
   signOutStaff,
 } from '../lib/dataService';
+import {
+  extractImportFromUrlHash,
+  loadImportQueue,
+  saveImportQueue,
+} from '../lib/alibabaImporter';
 import {
   fetchAuditLogs,
   fetchBulkQuotes,
@@ -87,6 +96,7 @@ import {
 import { TeamPanel } from '../components/admin/TeamPanel';
 import { CustomersPanel } from '../components/admin/CustomersPanel';
 import { ManualOrderModal } from '../components/admin/ManualOrderModal';
+import { AlibabaImporterPanel } from '../components/admin/AlibabaImporterPanel';
 import { ProductImage } from '../components/ProductImage';
 
 interface AdminDashboardViewProps {
@@ -113,6 +123,7 @@ interface AdminDashboardViewProps {
 type AdminTab =
   | 'overview'
   | 'products'
+  | 'importer'
   | 'orders'
   | 'customers'
   | 'promos'
@@ -161,6 +172,8 @@ export function AdminDashboardView({
   const [claims, setClaims] = useState<SupportClaim[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [suppliersMap, setSuppliersMap] = useState<Record<string, ProductSupplierInfo>>({});
+  const [importQueue, setImportQueue] = useState<AlibabaRawImport[]>(() => loadImportQueue());
 
   // Filters
   const [productSearch, setProductSearch] = useState('');
@@ -201,6 +214,21 @@ export function AdminDashboardView({
       .finally(() => setCheckingAuth(false));
   }, []);
 
+  // Capture incoming product payload sent from the Alibaba Chrome Extension or Bookmarklet
+  useEffect(() => {
+    const incoming = extractImportFromUrlHash();
+    if (incoming) {
+      setImportQueue((prev) => {
+        const next = [incoming, ...prev];
+        saveImportQueue(next);
+        return next;
+      });
+      setTab('importer');
+      window.history.replaceState({}, '', '/admin');
+      onToast(`Captured "${incoming.rawTitle.slice(0, 42)}" from Alibaba!`);
+    }
+  }, [onToast]);
+
   useEffect(() => {
     if (!staff) return;
     setLoadingOrders(true);
@@ -211,14 +239,16 @@ export function AdminDashboardView({
       fetchSupportClaims(),
       fetchNewsletterSubscribers(),
       fetchAuditLogs(),
+      fetchProductSuppliers(),
     ])
-      .then(([ord, prm, qts, clm, sub, logs]) => {
+      .then(([ord, prm, qts, clm, sub, logs, supMap]) => {
         setOrders(ord);
         setPromos(prm);
         setQuotes(qts);
         setClaims(clm);
         setSubscribers(sub);
         setAuditLogs(logs);
+        setSuppliersMap(supMap);
       })
       .catch(() => onToast('Some operations data could not load right now.'))
       .finally(() => setLoadingOrders(false));
@@ -721,6 +751,7 @@ export function AdminDashboardView({
   const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'products', label: 'Products', icon: Package },
+    { id: 'importer', label: 'Alibaba Importer', icon: Wand2, badge: importQueue.length || undefined },
     { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: pendingDispatchCount || undefined },
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'promos', label: 'Promos', icon: Tag },
@@ -871,6 +902,14 @@ export function AdminDashboardView({
                 >
                   <Plus className="h-4 w-4" />
                   <span>Add Product</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('importer')}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 text-xs font-medium text-accent hover:bg-accent/15 whitespace-nowrap cursor-pointer"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  <span>Import from Alibaba</span>
                 </button>
               </div>
             )}
@@ -1602,6 +1641,25 @@ export function AdminDashboardView({
             />
           )}
 
+          {/* ALIBABA IMPORTER */}
+          {tab === 'importer' && (
+            <AlibabaImporterPanel
+              queue={importQueue}
+              onQueueChange={setImportQueue}
+              onProductImported={(savedProduct, savedSupplier) => {
+                onProductsChange([savedProduct, ...products]);
+                setSuppliersMap((prev) => ({ ...prev, [savedProduct.id]: savedSupplier }));
+                recordAudit(
+                  savedProduct.active ? 'Imported & published product' : 'Imported draft product',
+                  'product',
+                  savedProduct.sku,
+                  savedProduct.title,
+                );
+              }}
+              onToast={onToast}
+            />
+          )}
+
           {/* SETUP & AUDIT LOGS */}
           {tab === 'setup' && (
             <SetupPanel
@@ -1620,12 +1678,16 @@ export function AdminDashboardView({
       {editingProduct !== undefined && (
         <ProductEditorDrawer
           product={editingProduct}
+          supplierInfo={editingProduct ? suppliersMap[editingProduct.id] ?? null : null}
           onClose={() => setEditingProduct(undefined)}
-          onSaved={(saved) => {
+          onSaved={(saved, savedSupplier) => {
             const exists = products.some((p) => p.id === saved.id);
             onProductsChange(
               exists ? products.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...products],
             );
+            if (savedSupplier) {
+              setSuppliersMap((prev) => ({ ...prev, [saved.id]: savedSupplier }));
+            }
             recordAudit(exists ? 'Updated product' : 'Created product', 'product', saved.sku, saved.title);
             setEditingProduct(undefined);
             onToast(exists ? 'Product updated.' : 'Product added to catalog.');
@@ -1645,6 +1707,7 @@ export function AdminDashboardView({
         <OrderDetailDrawer
           order={selectedOrder}
           settings={settings}
+          suppliersMap={suppliersMap}
           onClose={() => setSelectedOrder(null)}
           onUpdated={(updated) => {
             setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));

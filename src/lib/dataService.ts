@@ -19,8 +19,10 @@ import type {
   PageContentEntry,
   PaymentMethod,
   PaymentStatus,
+  ProcurementStatus,
   Product,
   ProductReview,
+  ProductSupplierInfo,
   ProductVariant,
   PromoCode,
   RefundStatus,
@@ -243,6 +245,9 @@ export function mapOrderRow(row: Record<string, unknown>): Order {
     flwTransactionId: row.flw_transaction_id ? String(row.flw_transaction_id) : null,
     carrierName: String(row.carrier_name ?? 'GIG Logistics'),
     trackingNumber: row.tracking_number ? String(row.tracking_number) : null,
+    procurementStatus: (row.procurement_status ?? 'not_ordered') as ProcurementStatus,
+    supplierOrderRef: row.supplier_order_ref ? String(row.supplier_order_ref) : null,
+    chinaTrackingNumber: row.china_tracking_number ? String(row.china_tracking_number) : null,
     staffNotes: row.staff_notes ? String(row.staff_notes) : null,
     stockDeducted: Boolean(row.stock_deducted ?? false),
     createdAt: String(row.created_at),
@@ -520,6 +525,74 @@ export async function uploadProductImage(file: File): Promise<string> {
   return data.publicUrl;
 }
 
+const SUPPLIERS_STORAGE_KEY = 'classynt_product_suppliers_v1';
+
+export async function fetchProductSuppliers(): Promise<Record<string, ProductSupplierInfo>> {
+  const localMap = readLocal<Record<string, ProductSupplierInfo>>(SUPPLIERS_STORAGE_KEY, {});
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('product_suppliers').select('*');
+    if (error || !data) return localMap;
+    const map: Record<string, ProductSupplierInfo> = { ...localMap };
+    for (const row of data as Array<Record<string, unknown>>) {
+      const pid = String(row.product_id);
+      map[pid] = {
+        productId: pid,
+        supplierUrl: String(row.supplier_url ?? ''),
+        supplierName: String(row.supplier_name ?? ''),
+        supplierSku: String(row.supplier_sku ?? ''),
+        costUsd: Number(row.cost_usd ?? 0),
+        weightKg: Number(row.weight_kg ?? 0),
+        chinaShippingUsd: Number(row.china_shipping_usd ?? 0),
+        logisticsCostNgn: Number(row.logistics_cost_ngn ?? 0),
+        supplierNotes: String(row.supplier_notes ?? ''),
+        updatedAt: String(row.updated_at ?? new Date().toISOString()),
+      };
+    }
+    return map;
+  }
+  return localMap;
+}
+
+export async function saveProductSupplier(
+  info: Omit<ProductSupplierInfo, 'updatedAt'>,
+): Promise<ProductSupplierInfo> {
+  const record: ProductSupplierInfo = {
+    ...info,
+    supplierUrl: info.supplierUrl.trim(),
+    supplierName: info.supplierName.trim(),
+    supplierSku: info.supplierSku.trim(),
+    costUsd: Math.max(0, Number(info.costUsd) || 0),
+    weightKg: Math.max(0, Number(info.weightKg) || 0),
+    chinaShippingUsd: Math.max(0, Number(info.chinaShippingUsd) || 0),
+    logisticsCostNgn: Math.max(0, Math.round(Number(info.logisticsCostNgn) || 0)),
+    supplierNotes: info.supplierNotes.trim(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  // Always mirror locally so staff keep data even before re-running schema.sql
+  const localMap = readLocal<Record<string, ProductSupplierInfo>>(SUPPLIERS_STORAGE_KEY, {});
+  writeLocal(SUPPLIERS_STORAGE_KEY, { ...localMap, [record.productId]: record });
+
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('product_suppliers').upsert({
+      product_id: record.productId,
+      supplier_url: record.supplierUrl,
+      supplier_name: record.supplierName,
+      supplier_sku: record.supplierSku,
+      cost_usd: record.costUsd,
+      weight_kg: record.weightKg,
+      china_shipping_usd: record.chinaShippingUsd,
+      logistics_cost_ngn: record.logisticsCostNgn,
+      supplier_notes: record.supplierNotes,
+      updated_at: record.updatedAt,
+    });
+    if (error && !/product_suppliers|does not exist|schema cache/i.test(error.message)) {
+      throw error;
+    }
+  }
+  return record;
+}
+
 export async function updateOrderFulfillment(
   orderId: string,
   updates: {
@@ -527,6 +600,9 @@ export async function updateOrderFulfillment(
     paymentStatus?: PaymentStatus;
     trackingNumber: string | null;
     staffNotes: string | null;
+    procurementStatus?: ProcurementStatus;
+    supplierOrderRef?: string | null;
+    chinaTrackingNumber?: string | null;
     refundStatus?: RefundStatus;
     refundAmountNgn?: number;
     refundReason?: string | null;
@@ -540,6 +616,13 @@ export async function updateOrderFulfillment(
       staff_notes: updates.staffNotes?.trim() || null,
     };
     if (updates.paymentStatus) patch.payment_status = updates.paymentStatus;
+    if (updates.procurementStatus) patch.procurement_status = updates.procurementStatus;
+    if (updates.supplierOrderRef !== undefined) {
+      patch.supplier_order_ref = updates.supplierOrderRef?.trim() || null;
+    }
+    if (updates.chinaTrackingNumber !== undefined) {
+      patch.china_tracking_number = updates.chinaTrackingNumber?.trim() || null;
+    }
     if (updates.refundStatus) patch.refund_status = updates.refundStatus;
     if (updates.refundAmountNgn !== undefined) patch.refund_amount_ngn = Math.max(0, updates.refundAmountNgn);
     if (updates.refundReason !== undefined) patch.refund_reason = updates.refundReason?.trim() || null;
@@ -547,12 +630,25 @@ export async function updateOrderFulfillment(
       patch.refunded_at = new Date().toISOString();
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('orders')
       .update(patch)
       .eq('id', orderId)
       .select('*, order_items(*)')
       .single();
+
+    // Graceful retry if older live DB hasn't added procurement columns yet
+    if (error && /procurement_status|supplier_order_ref|china_tracking_number/i.test(error.message)) {
+      delete patch.procurement_status;
+      delete patch.supplier_order_ref;
+      delete patch.china_tracking_number;
+      ({ data, error } = await supabase
+        .from('orders')
+        .update(patch)
+        .eq('id', orderId)
+        .select('*, order_items(*)')
+        .single());
+    }
     if (error) throw error;
 
     if (updates.restockItems) {
@@ -573,6 +669,15 @@ export async function updateOrderFulfillment(
       fulfillmentStatus: updates.fulfillmentStatus,
       paymentStatus: updates.paymentStatus ?? order.paymentStatus,
       trackingNumber: updates.trackingNumber?.trim() || null,
+      procurementStatus: updates.procurementStatus ?? order.procurementStatus ?? 'not_ordered',
+      supplierOrderRef:
+        updates.supplierOrderRef !== undefined
+          ? updates.supplierOrderRef?.trim() || null
+          : order.supplierOrderRef,
+      chinaTrackingNumber:
+        updates.chinaTrackingNumber !== undefined
+          ? updates.chinaTrackingNumber?.trim() || null
+          : order.chinaTrackingNumber,
       staffNotes: updates.staffNotes?.trim() || null,
       refundStatus: updates.refundStatus ?? order.refundStatus,
       refundAmountNgn:

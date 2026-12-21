@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Classynt Energy — Alibaba Importer",
+  "version": "1.0.0",
+  "description": "Import product titles, gallery photos, description images, specs, prices, and supplier links from Alibaba straight to your Classynt Energy Staff Portal.",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Import to Classynt Energy"
+  }
+}
