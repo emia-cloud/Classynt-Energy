@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, CheckCircle2, Printer } from 'lucide-react';
+import { Building2, CheckCircle2, MessageCircle, Printer } from 'lucide-react';
 import type { CurrencyCode, Order, StoreSettings } from '../types';
 import { formatRawCurrency } from '../lib/format';
 import { InvoiceModal } from '../components/InvoiceModal';
@@ -151,6 +151,21 @@ export function OrderConfirmationView({
           >
             Continue shopping
           </button>
+          {settings.whatsappNumber.replace(/[^\d]/g, '') && (
+            <a
+              href={`https://wa.me/${settings.whatsappNumber.replace(/[^\d]/g, '')}?text=${encodeURIComponent(
+                `Hello ${settings.brandName}, I just placed order *${orderRef}*` +
+                  (order ? ` for ${formatRawCurrency(order.totalCharged, order.currencyPaid)}` : '') +
+                  `. Please confirm receipt.`,
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#16A34A] px-5 py-2.5 text-sm font-medium text-white hover:opacity-90"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>Send order on WhatsApp</span>
+            </a>
+          )}
         </div>
       </div>
 

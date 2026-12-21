@@ -93,7 +93,7 @@ serve(async (req) => {
       ]);
 
     if (settingsErr) {
-      throw new Error(`Store settings error: ${settingsErr.message}`);
+      console.warn("store_settings read warning:", settingsErr.message);
     }
     const safeSettings = settings ?? {
       ngn_to_ghs_rate: 0.0098,

@@ -19,6 +19,9 @@ import {
   Tag,
   TerminalSquare,
   Trash2,
+  Upload,
+  UserCog,
+  Users,
 } from 'lucide-react';
 import type {
   AuditLogEntry,
@@ -55,6 +58,7 @@ import {
   fetchOrders,
   getActiveStaffSession,
   resetPreviewData,
+  saveProduct,
   saveShippingCountry,
   saveShippingZoneRate,
   saveStoreSettings,
@@ -80,6 +84,9 @@ import {
   InboxPanel,
   PromosPanel,
 } from '../components/admin/OperationsPanels';
+import { TeamPanel } from '../components/admin/TeamPanel';
+import { CustomersPanel } from '../components/admin/CustomersPanel';
+import { ManualOrderModal } from '../components/admin/ManualOrderModal';
 import { ProductImage } from '../components/ProductImage';
 
 interface AdminDashboardViewProps {
@@ -107,11 +114,13 @@ type AdminTab =
   | 'overview'
   | 'products'
   | 'orders'
+  | 'customers'
   | 'promos'
   | 'inbox'
   | 'content'
   | 'design'
   | 'shipping'
+  | 'team'
   | 'setup';
 
 export function AdminDashboardView({
@@ -158,9 +167,11 @@ export function AdminDashboardView({
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | FulfillmentStatus>('all');
 
-  // Drawers
+  // Drawers & modals
   const [editingProduct, setEditingProduct] = useState<Product | null | undefined>(undefined);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [manualOrderOpen, setManualOrderOpen] = useState(false);
+  const [importingCsv, setImportingCsv] = useState(false);
 
   // Settings & New Country / Zone form
   const [draftSettings, setDraftSettings] = useState<StoreSettings>(settings);
@@ -572,15 +583,152 @@ export function AdminDashboardView({
     );
   }
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }> = [
+  const unreadInboxCount =
+    quotes.filter((q) => q.status === 'new').length +
+    claims.filter((c) => c.status === 'open').length;
+
+  const ngRevenueNgn = orders
+    .filter((o) => o.paymentStatus === 'paid' && o.countryCode === 'NG')
+    .reduce((s, o) => s + o.totalNgn, 0);
+  const ghRevenueNgn = orders
+    .filter((o) => o.paymentStatus === 'paid' && o.countryCode === 'GH')
+    .reduce((s, o) => s + o.totalNgn, 0);
+  const topSellers = (() => {
+    const map = new Map<string, { title: string; qty: number; rev: number }>();
+    for (const o of orders) {
+      if (o.paymentStatus !== 'paid') continue;
+      for (const it of o.items) {
+        const cur = map.get(it.productSku) ?? { title: it.productTitle, qty: 0, rev: 0 };
+        cur.qty += it.quantity;
+        cur.rev += it.lineTotalNgn;
+        map.set(it.productSku, cur);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.rev - a.rev).slice(0, 5);
+  })();
+
+  const CSV_HEADERS = [
+    'title',
+    'sku',
+    'category',
+    'priceNgn',
+    'compareAtPriceNgn',
+    'stockQuantity',
+    'shortTagline',
+    'description',
+    'imageUrl',
+    'featured',
+    'active',
+  ];
+
+  const handleDownloadCsvTemplate = () => {
+    exportRowsToCsv('classynt-products-template.csv', CSV_HEADERS, [
+      [
+        'Example 100W Solar Panel',
+        'CE-PNL-100W',
+        'lighting',
+        85000,
+        95000,
+        25,
+        'Monocrystalline high-efficiency 100W solar panel.',
+        'Built with tempered glass and weatherproof aluminum frame.',
+        '',
+        'false',
+        'true',
+      ],
+    ]);
+    onToast('Downloaded product CSV template.');
+  };
+
+  const handleExportProductsCsv = () => {
+    exportRowsToCsv(
+      `classynt-products-${new Date().toISOString().slice(0, 10)}.csv`,
+      CSV_HEADERS,
+      products.map((p) => [
+        p.title,
+        p.sku,
+        p.category,
+        p.priceNgn,
+        p.compareAtPriceNgn ?? '',
+        p.stockQuantity,
+        p.shortTagline,
+        p.description,
+        p.imageUrl,
+        p.featured ? 'true' : 'false',
+        p.active ? 'true' : 'false',
+      ]),
+    );
+    onToast(`Exported ${products.length} products to CSV.`);
+  };
+
+  const handleImportProductsCsv = async (file: File) => {
+    setImportingCsv(true);
+    try {
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) throw new Error('CSV file must include a header row and at least 1 product.');
+      const splitCsv = (row: string) =>
+        row.match(/("([^"]|"")*"|[^,]+)/g)?.map((cell) => cell.trim().replace(/^"|"$/g, '').replace(/""/g, '"')) ?? [];
+      const headers = splitCsv(lines[0]).map((h) => h.toLowerCase());
+      const validCats = ['solar_fans', 'routers', 'speakers', 'lighting', 'power_banks'] as const;
+      let added = 0;
+      const nextList = [...products];
+      for (let i = 1; i < lines.length; i++) {
+        const vals = splitCsv(lines[i]);
+        const get = (key: string) => vals[headers.indexOf(key.toLowerCase())] ?? '';
+        const title = get('title');
+        const sku = get('sku');
+        if (!title || !sku) continue;
+        const rawCat = get('category');
+        const category = (validCats as readonly string[]).includes(rawCat)
+          ? (rawCat as Product['category'])
+          : 'lighting';
+        const saved = await saveProduct({
+          title,
+          sku,
+          slug: '',
+          category,
+          priceNgn: Number(get('pricengn')) || 0,
+          compareAtPriceNgn: get('compareatpricengn') ? Number(get('compareatpricengn')) : null,
+          stockQuantity: Number(get('stockquantity')) || 0,
+          shortTagline: get('shorttagline') || title,
+          description: get('description') || title,
+          imageUrl: get('imageurl') || '',
+          galleryUrls: [],
+          variants: [],
+          specs: [],
+          featured: get('featured').toLowerCase() === 'true',
+          active: get('active').toLowerCase() !== 'false',
+        });
+        const idx = nextList.findIndex((p) => p.sku === saved.sku);
+        if (idx >= 0) nextList[idx] = saved;
+        else nextList.unshift(saved);
+        added += 1;
+      }
+      onProductsChange(nextList);
+      recordAudit('Bulk imported products', 'product', 'CSV', `${added} products imported`);
+      onToast(`Imported ${added} product${added === 1 ? '' : 's'} from CSV.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'CSV import failed.');
+    } finally {
+      setImportingCsv(false);
+    }
+  };
+
+  const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'products', label: 'Products', icon: Package },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: pendingDispatchCount || undefined },
+    { id: 'customers', label: 'Customers', icon: Users },
     { id: 'promos', label: 'Promos', icon: Tag },
-    { id: 'inbox', label: 'Inbox', icon: Inbox },
+    { id: 'inbox', label: 'Inbox', icon: Inbox, badge: unreadInboxCount || undefined },
     { id: 'content', label: 'Guides & FAQ', icon: BookOpen },
     { id: 'design', label: 'Design & CMS', icon: Palette },
     { id: 'shipping', label: 'Shipping & Zones', icon: Globe },
+    { id: 'team', label: 'Team & Staff', icon: UserCog },
     { id: 'setup', label: 'Setup & Logs', icon: TerminalSquare },
   ];
 
@@ -632,7 +780,16 @@ export function AdminDashboardView({
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                <span>{item.label}</span>
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.badge ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                      active ? 'bg-canvas/20 text-canvas' : 'bg-accent text-white'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -676,24 +833,66 @@ export function AdminDashboardView({
             </div>
 
             {tab === 'products' && (
-              <button
-                type="button"
-                onClick={() => setEditingProduct(null)}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-ink px-5 text-xs font-medium text-canvas hover:opacity-90 whitespace-nowrap cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Product</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadCsvTemplate}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                >
+                  Template
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportProductsCsv}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export CSV</span>
+                </button>
+                <label className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-medium text-ink hover:border-ink cursor-pointer">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{importingCsv ? 'Importing...' : 'Import CSV'}</span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    disabled={importingCsv}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleImportProductsCsv(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-ink px-5 text-xs font-medium text-canvas hover:opacity-90 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Product</span>
+                </button>
+              </div>
             )}
             {tab === 'orders' && (
-              <button
-                type="button"
-                onClick={handleExportOrdersCsv}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink hover:border-ink whitespace-nowrap cursor-pointer"
-              >
-                <Download className="h-4 w-4" />
-                <span>Export CSV</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setManualOrderOpen(true)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-ink px-4 text-xs font-medium text-canvas hover:opacity-90 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Manual Order</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportOrdersCsv}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink hover:border-ink whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Export CSV</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -743,6 +942,53 @@ export function AdminDashboardView({
                     {claims.filter((c) => c.status === 'open').length} open claims
                   </p>
                 </div>
+              </div>
+
+              {/* Analytics: NG vs GH Split & Top Products */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <section className="rounded-2xl border border-line bg-surface p-5 space-y-4">
+                  <h2 className="font-display text-sm font-semibold text-ink">Market Split (Paid Revenue)</h2>
+                  {[
+                    { label: 'Nigeria (NGN)', amount: ngRevenueNgn },
+                    { label: 'Ghana (NGN equiv.)', amount: ghRevenueNgn },
+                  ].map((m) => {
+                    const pct = paidRevenueNgn > 0 ? Math.round((m.amount / paidRevenueNgn) * 100) : 0;
+                    return (
+                      <div key={m.label} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-ink-secondary">{m.label}</span>
+                          <span className="font-mono text-ink tabular-nums">
+                            {formatRawCurrency(m.amount, 'NGN')} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-well">
+                          <div
+                            className="h-full rounded-full bg-accent transition-all duration-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+
+                <section className="rounded-2xl border border-line bg-surface p-5">
+                  <h2 className="font-display text-sm font-semibold text-ink">Top Selling Products</h2>
+                  {topSellers.length === 0 ? (
+                    <p className="mt-3 text-xs text-muted">No paid sales recorded yet.</p>
+                  ) : (
+                    <ul className="mt-3 divide-y divide-line text-xs">
+                      {topSellers.map((item) => (
+                        <li key={item.title} className="flex items-center justify-between py-2.5">
+                          <span className="truncate pr-3 font-medium text-ink">{item.title}</span>
+                          <span className="shrink-0 font-mono text-muted tabular-nums">
+                            {item.qty} sold · {formatRawCurrency(item.rev, 'NGN')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
               </div>
 
               <section className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -997,6 +1243,11 @@ export function AdminDashboardView({
                 )}
               </div>
             </div>
+          )}
+
+          {/* CUSTOMERS */}
+          {tab === 'customers' && (
+            <CustomersPanel orders={orders} onToast={onToast} />
           )}
 
           {/* PROMOS */}
@@ -1342,6 +1593,15 @@ export function AdminDashboardView({
             </div>
           )}
 
+          {/* TEAM & STAFF */}
+          {tab === 'team' && staff && (
+            <TeamPanel
+              currentStaff={staff}
+              onToast={onToast}
+              onAudit={(action, ref, details) => recordAudit(action, 'staff', ref, details)}
+            />
+          )}
+
           {/* SETUP & AUDIT LOGS */}
           {tab === 'setup' && (
             <SetupPanel
@@ -1396,6 +1656,20 @@ export function AdminDashboardView({
             );
             setSelectedOrder(null);
             onToast(`Order ${updated.orderRef} updated.`);
+          }}
+        />
+      )}
+
+      {manualOrderOpen && (
+        <ManualOrderModal
+          products={products}
+          settings={settings}
+          onClose={() => setManualOrderOpen(false)}
+          onCreated={(created) => {
+            setOrders((prev) => [created, ...prev]);
+            recordAudit('Created manual order', 'order', created.orderRef, created.customerName);
+            setManualOrderOpen(false);
+            onToast(`Created manual order ${created.orderRef}.`);
           }}
         />
       )}

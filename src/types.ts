@@ -91,6 +91,11 @@ export interface HeroSlide {
   targetCategory: 'all' | ProductCategory;
 }
 
+export interface PageContentEntry {
+  headline?: string;
+  body?: string;
+}
+
 export interface StoreSettings {
   brandName: string;
   formerBrandName: string;
@@ -127,6 +132,7 @@ export interface StoreSettings {
   businessAddress: string;
   taxIdLabel: string;
   vatPercent: number;
+  pageContents?: Partial<Record<InfoPageSlug, PageContentEntry>>;
 }
 
 export interface CartItem {
@@ -385,6 +391,8 @@ export type InfoPageSlug =
 
 export type AppRoute =
   | { view: 'home' }
+  | { view: 'shop'; category?: 'all' | ProductCategory }
+  | { view: 'calculator' }
   | { view: 'product'; slug: string }
   | { view: 'checkout' }
   | { view: 'confirmation'; orderRef: string; simulated?: boolean }

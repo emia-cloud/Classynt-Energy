@@ -1,8 +1,18 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Plus, Trash2, Upload } from 'lucide-react';
-import type { HeroSlide, ProductCategory, StoreSettings } from '../../types';
+import type { HeroSlide, InfoPageSlug, ProductCategory, StoreSettings } from '../../types';
 import { CATEGORY_OPTIONS, isSafeMediaUrl } from '../../lib/format';
 import { saveStoreSettings, uploadProductImage } from '../../lib/dataService';
+
+const EDITABLE_PAGES: Array<{ slug: InfoPageSlug; label: string }> = [
+  { slug: 'about', label: 'About Us' },
+  { slug: 'shipping', label: 'Shipping & Delivery' },
+  { slug: 'returns', label: 'Returns & Warranty' },
+  { slug: 'privacy', label: 'Privacy Policy' },
+  { slug: 'terms', label: 'Terms & Conditions' },
+  { slug: 'cookies', label: 'Cookie Policy' },
+  { slug: 'disclaimer', label: 'Disclaimer' },
+];
 import { ProductImage } from '../ProductImage';
 
 interface StorefrontEditorPanelProps {
@@ -26,6 +36,7 @@ export function StorefrontEditorPanel({
   const [draft, setDraft] = useState<StoreSettings>(settings);
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [editingPageSlug, setEditingPageSlug] = useState<InfoPageSlug>('about');
 
   useEffect(() => {
     setDraft(settings);
@@ -532,6 +543,66 @@ export function StorefrontEditorPanel({
               className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-xs text-ink"
             />
           </label>
+        </div>
+
+        <div className="space-y-3 border-t border-line pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-ink">
+                Editable Store Pages (About, Shipping, Returns &amp; Legal)
+              </h3>
+              <p className="text-xs text-muted">
+                Leave blank to keep the default {draft.formerBrandName} / {draft.brandName} policy wording.
+              </p>
+            </div>
+            <select
+              value={editingPageSlug}
+              onChange={(e) => setEditingPageSlug(e.target.value as InfoPageSlug)}
+              className="min-h-[38px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+            >
+              {EDITABLE_PAGES.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <input
+            type="text"
+            value={draft.pageContents?.[editingPageSlug]?.headline ?? ''}
+            onChange={(e) =>
+              setDraft((prev) => ({
+                ...prev,
+                pageContents: {
+                  ...(prev.pageContents ?? {}),
+                  [editingPageSlug]: {
+                    ...(prev.pageContents?.[editingPageSlug] ?? {}),
+                    headline: e.target.value,
+                  },
+                },
+              }))
+            }
+            placeholder="Custom page headline (optional)"
+            className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink"
+          />
+          <textarea
+            rows={5}
+            value={draft.pageContents?.[editingPageSlug]?.body ?? ''}
+            onChange={(e) =>
+              setDraft((prev) => ({
+                ...prev,
+                pageContents: {
+                  ...(prev.pageContents ?? {}),
+                  [editingPageSlug]: {
+                    ...(prev.pageContents?.[editingPageSlug] ?? {}),
+                    body: e.target.value,
+                  },
+                },
+              }))
+            }
+            placeholder="Custom page body text (leave empty to show default authentic text)"
+            className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink"
+          />
         </div>
 
         <div className="flex justify-end border-t border-line pt-4">

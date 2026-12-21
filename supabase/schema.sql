@@ -48,16 +48,16 @@ create table if not exists public.store_settings (
   whatsapp_number text not null default '+2348000000000',
   logistics_partner text not null default 'GIG Logistics',
   hero_image_url text not null default '',
-  hero_eyebrow text not null default 'Classynt Energy · Formerly JeoHelios',
-  hero_headline text not null default 'Quiet solar essentials built for everyday Africa.',
-  hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
-  hero_cta_text text not null default 'Shop the collection',
+  hero_eyebrow text not null default 'Trusted Partnerships · Classynt Group',
+  hero_headline text not null default 'Premium Solar Systems From Trusted Global Brands',
+  hero_subtitle text not null default 'We partner with leading solar manufacturers to bring certified panels, inverters, batteries, and everyday solar essentials—delivering dependable performance for African homes and businesses.',
+  hero_cta_text text not null default 'View Solutions',
   hero_slides jsonb not null default '[]'::jsonb,
   story_image_url text not null default '',
-  story_eyebrow text not null default 'Our transition from JeoHelios',
-  story_headline text not null default 'Thoughtful off-grid hardware, delivered with care.',
-  story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, solar power banks, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
-  footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, power banks, speakers, and lighting designed for everyday life across Africa.',
+  story_eyebrow text not null default 'Formerly JeoHelios · Under Classynt Group',
+  story_headline text not null default 'Empowering Africa Through Solar Innovation.',
+  story_body text not null default 'Formerly known as JeoHelios, now Classynt Energy under Classynt Group, founded by Emmanuel Oche Jerome. Our mission is to provide affordable, dependable solar solutions that improve everyday life while supporting Africa''s transition toward cleaner, sustainable energy—evolving from a trusted solar retailer into an innovative clean-energy technology developer.',
+  footer_tagline text not null default 'Empowering Africa Through Solar Innovation. Formerly known as JeoHelios, now Classynt Energy under Classynt Group.',
   accent_color text not null default '#b87314',
   social_facebook text not null default '',
   social_instagram text not null default '',
@@ -73,22 +73,23 @@ create table if not exists public.store_settings (
   business_address text not null default 'Lagos, Nigeria · Delivering across Nigeria & Ghana',
   tax_id_label text not null default '',
   vat_percent numeric(5, 2) not null default 0,
+  page_contents jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
 -- Safe migrations for existing store_settings tables
 alter table public.store_settings add column if not exists show_announcement boolean not null default true;
 alter table public.store_settings add column if not exists hero_image_url text not null default '';
-alter table public.store_settings add column if not exists hero_eyebrow text not null default 'Classynt Energy · Formerly JeoHelios';
-alter table public.store_settings add column if not exists hero_headline text not null default 'Quiet solar essentials built for everyday Africa.';
-alter table public.store_settings add column if not exists hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.';
-alter table public.store_settings add column if not exists hero_cta_text text not null default 'Shop the collection';
+alter table public.store_settings add column if not exists hero_eyebrow text not null default 'Trusted Partnerships · Classynt Group';
+alter table public.store_settings add column if not exists hero_headline text not null default 'Premium Solar Systems From Trusted Global Brands';
+alter table public.store_settings add column if not exists hero_subtitle text not null default 'We partner with leading solar manufacturers to bring certified panels, inverters, batteries, and everyday solar essentials—delivering dependable performance for African homes and businesses.';
+alter table public.store_settings add column if not exists hero_cta_text text not null default 'View Solutions';
 alter table public.store_settings add column if not exists hero_slides jsonb not null default '[]'::jsonb;
 alter table public.store_settings add column if not exists story_image_url text not null default '';
-alter table public.store_settings add column if not exists story_eyebrow text not null default 'Our transition from JeoHelios';
-alter table public.store_settings add column if not exists story_headline text not null default 'Thoughtful off-grid hardware, delivered with care.';
-alter table public.store_settings add column if not exists story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, solar power banks, wireless audio, and backup lighting to modern homes and workspaces across West Africa.';
-alter table public.store_settings add column if not exists footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, power banks, speakers, and lighting designed for everyday life across Africa.';
+alter table public.store_settings add column if not exists story_eyebrow text not null default 'Formerly JeoHelios · Under Classynt Group';
+alter table public.store_settings add column if not exists story_headline text not null default 'Empowering Africa Through Solar Innovation.';
+alter table public.store_settings add column if not exists story_body text not null default 'Formerly known as JeoHelios, now Classynt Energy under Classynt Group, founded by Emmanuel Oche Jerome. Our mission is to provide affordable, dependable solar solutions that improve everyday life while supporting Africa''s transition toward cleaner, sustainable energy—evolving from a trusted solar retailer into an innovative clean-energy technology developer.';
+alter table public.store_settings add column if not exists footer_tagline text not null default 'Empowering Africa Through Solar Innovation. Formerly known as JeoHelios, now Classynt Energy under Classynt Group.';
 alter table public.store_settings add column if not exists accent_color text not null default '#b87314';
 alter table public.store_settings add column if not exists social_facebook text not null default '';
 alter table public.store_settings add column if not exists social_instagram text not null default '';
@@ -104,6 +105,7 @@ alter table public.store_settings add column if not exists bank_instructions tex
 alter table public.store_settings add column if not exists business_address text not null default 'Lagos, Nigeria · Delivering across Nigeria & Ghana';
 alter table public.store_settings add column if not exists tax_id_label text not null default '';
 alter table public.store_settings add column if not exists vat_percent numeric(5, 2) not null default 0;
+alter table public.store_settings add column if not exists page_contents jsonb not null default '{}'::jsonb;
 
 -- Ensure row id = 1 ALWAYS exists (prevents "Store settings unavailable.")
 insert into public.store_settings (id) values (1) on conflict (id) do nothing;
@@ -584,13 +586,18 @@ alter table public.support_claims enable row level security;
 alter table public.newsletter_subscribers enable row level security;
 alter table public.audit_logs enable row level security;
 
-grant usage on schema public to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+grant all privileges on all functions in schema public to service_role;
+grant execute on function public.decrement_order_stock(uuid) to service_role, authenticated;
+grant execute on function public.restock_order_items(uuid) to service_role, authenticated;
 grant select on public.store_settings, public.shipping_countries, public.shipping_zone_rates, public.products, public.product_reviews, public.solar_guides, public.faqs to anon, authenticated;
 grant insert on public.product_reviews, public.bulk_quotes, public.support_claims, public.newsletter_subscribers to anon, authenticated;
 grant select, insert, update, delete on public.customer_profiles, public.customer_wishlist to authenticated;
 grant select on public.staff_profiles to authenticated;
 grant select, insert, update, delete on public.products, public.shipping_countries, public.shipping_zone_rates, public.orders, public.order_items, public.promo_codes, public.product_reviews, public.solar_guides, public.faqs, public.bulk_quotes, public.support_claims, public.newsletter_subscribers, public.audit_logs, public.staff_profiles to authenticated;
-grant update on public.store_settings to authenticated;
+grant insert, update on public.store_settings to authenticated;
 
 -- Staff policies
 drop policy if exists "staff_read_own_profile" on public.staff_profiles;
@@ -605,6 +612,8 @@ create policy "admin_delete_staff" on public.staff_profiles for delete to authen
 -- Store settings
 drop policy if exists "public_read_store_settings" on public.store_settings;
 create policy "public_read_store_settings" on public.store_settings for select to anon, authenticated using (true);
+drop policy if exists "staff_insert_store_settings" on public.store_settings;
+create policy "staff_insert_store_settings" on public.store_settings for insert to authenticated with check (public.is_active_staff());
 drop policy if exists "staff_update_store_settings" on public.store_settings;
 create policy "staff_update_store_settings" on public.store_settings for update to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 

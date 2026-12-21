@@ -14,7 +14,10 @@ import type {
   CurrencyCode,
   FulfillmentStatus,
   HeroSlide,
+  InfoPageSlug,
   Order,
+  PageContentEntry,
+  PaymentMethod,
   PaymentStatus,
   Product,
   ProductReview,
@@ -49,6 +52,8 @@ export const STORAGE_KEYS = {
   audit: 'classynt_energy_audit_v1',
   wishlist: 'classynt_energy_wishlist_v1',
   customer: 'classynt_energy_preview_customer_v1',
+  staffTeam: 'classynt_energy_preview_staff_v1',
+  recentlyViewed: 'classynt_energy_recent_v1',
 } as const;
 
 export function readLocal<T>(key: string, fallback: T): T {
@@ -191,6 +196,10 @@ function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
     businessAddress: String(row.business_address ?? INITIAL_SETTINGS.businessAddress),
     taxIdLabel: String(row.tax_id_label ?? ''),
     vatPercent: Number(row.vat_percent ?? 0),
+    pageContents:
+      row.page_contents && typeof row.page_contents === 'object'
+        ? (row.page_contents as Partial<Record<InfoPageSlug, PageContentEntry>>)
+        : {},
   };
 }
 
@@ -672,48 +681,64 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
     : INITIAL_SETTINGS.accentColor;
 
   if (isSupabaseConfigured && supabase) {
-    const { data, error } = await supabase
+    const basePayload: Record<string, unknown> = {
+      id: 1,
+      brand_name: settings.brandName.trim(),
+      former_brand_name: settings.formerBrandName.trim(),
+      announcement_text: settings.announcementText.trim(),
+      show_announcement: settings.showAnnouncement,
+      ngn_to_ghs_rate: Number(settings.ngnToGhsRate),
+      free_shipping_threshold_ngn: Math.max(0, Math.round(settings.freeShippingThresholdNgn)),
+      support_email: settings.supportEmail.trim(),
+      whatsapp_number: settings.whatsappNumber.trim(),
+      logistics_partner: settings.logisticsPartner.trim(),
+      hero_image_url: settings.heroImageUrl.trim(),
+      hero_eyebrow: settings.heroEyebrow.trim(),
+      hero_headline: settings.heroHeadline.trim(),
+      hero_subtitle: settings.heroSubtitle.trim(),
+      hero_cta_text: settings.heroCtaText.trim(),
+      hero_slides: settings.heroSlides,
+      story_image_url: settings.storyImageUrl.trim(),
+      story_eyebrow: settings.storyEyebrow.trim(),
+      story_headline: settings.storyHeadline.trim(),
+      story_body: settings.storyBody.trim(),
+      footer_tagline: settings.footerTagline.trim(),
+      accent_color: safeAccent,
+      social_facebook: settings.socialFacebook.trim(),
+      social_instagram: settings.socialInstagram.trim(),
+      social_youtube: settings.socialYoutube.trim(),
+      meta_pixel_id: settings.metaPixelId.trim(),
+      ga4_measurement_id: settings.ga4MeasurementId.trim(),
+      cookie_banner_enabled: settings.cookieBannerEnabled,
+      bank_transfer_enabled: settings.bankTransferEnabled,
+      bank_name: settings.bankName.trim(),
+      bank_account_name: settings.bankAccountName.trim(),
+      bank_account_number: settings.bankAccountNumber.trim(),
+      bank_instructions: settings.bankInstructions.trim(),
+      business_address: settings.businessAddress.trim(),
+      tax_id_label: settings.taxIdLabel.trim(),
+      vat_percent: Math.max(0, Number(settings.vatPercent || 0)),
+      page_contents: settings.pageContents ?? {},
+    };
+
+    let { data, error } = await supabase
       .from('store_settings')
-      .upsert({
-        id: 1,
-        brand_name: settings.brandName.trim(),
-        former_brand_name: settings.formerBrandName.trim(),
-        announcement_text: settings.announcementText.trim(),
-        show_announcement: settings.showAnnouncement,
-        ngn_to_ghs_rate: Number(settings.ngnToGhsRate),
-        free_shipping_threshold_ngn: Math.max(0, Math.round(settings.freeShippingThresholdNgn)),
-        support_email: settings.supportEmail.trim(),
-        whatsapp_number: settings.whatsappNumber.trim(),
-        logistics_partner: settings.logisticsPartner.trim(),
-        hero_image_url: settings.heroImageUrl.trim(),
-        hero_eyebrow: settings.heroEyebrow.trim(),
-        hero_headline: settings.heroHeadline.trim(),
-        hero_subtitle: settings.heroSubtitle.trim(),
-        hero_cta_text: settings.heroCtaText.trim(),
-        hero_slides: settings.heroSlides,
-        story_image_url: settings.storyImageUrl.trim(),
-        story_eyebrow: settings.storyEyebrow.trim(),
-        story_headline: settings.storyHeadline.trim(),
-        story_body: settings.storyBody.trim(),
-        footer_tagline: settings.footerTagline.trim(),
-        accent_color: safeAccent,
-        social_facebook: settings.socialFacebook.trim(),
-        social_instagram: settings.socialInstagram.trim(),
-        social_youtube: settings.socialYoutube.trim(),
-        meta_pixel_id: settings.metaPixelId.trim(),
-        ga4_measurement_id: settings.ga4MeasurementId.trim(),
-        cookie_banner_enabled: settings.cookieBannerEnabled,
-        bank_transfer_enabled: settings.bankTransferEnabled,
-        bank_name: settings.bankName.trim(),
-        bank_account_name: settings.bankAccountName.trim(),
-        bank_account_number: settings.bankAccountNumber.trim(),
-        bank_instructions: settings.bankInstructions.trim(),
-        business_address: settings.businessAddress.trim(),
-        tax_id_label: settings.taxIdLabel.trim(),
-        vat_percent: Math.max(0, Number(settings.vatPercent || 0)),
-      })
+      .upsert(basePayload)
       .select()
       .single();
+
+    // Fallback gracefully if older live DB hasn't added page_contents yet
+    if (error && /page_contents/i.test(error.message)) {
+      delete basePayload.page_contents;
+      const retry = await supabase
+        .from('store_settings')
+        .upsert(basePayload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw error;
     return mapSettingsRow(data as Record<string, unknown>);
   }
@@ -1100,4 +1125,243 @@ export async function signOutStaff(): Promise<void> {
 
 export function resetPreviewData(): void {
   Object.values(STORAGE_KEYS).forEach((k) => window.localStorage.removeItem(k));
+}
+
+export function loadRecentlyViewed(): string[] {
+  return readLocal<string[]>(STORAGE_KEYS.recentlyViewed, []);
+}
+
+export function pushRecentlyViewed(productId: string): string[] {
+  const prev = loadRecentlyViewed().filter((id) => id !== productId);
+  const next = [productId, ...prev].slice(0, 8);
+  writeLocal(STORAGE_KEYS.recentlyViewed, next);
+  return next;
+}
+
+const DEFAULT_PREVIEW_STAFF: StaffProfile[] = [
+  {
+    id: 'preview-admin',
+    email: 'admin@classyntenergy.local',
+    fullName: 'Store Administrator',
+    role: 'admin',
+    active: true,
+  },
+];
+
+export async function fetchStaffTeam(): Promise<StaffProfile[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.functions.invoke('manage-staff', {
+      body: { action: 'list' },
+    });
+    if (!error && Array.isArray(data?.staff)) {
+      return (data.staff as Array<Record<string, unknown>>).map((row) => ({
+        id: String(row.id),
+        email: String(row.email),
+        fullName: String(row.full_name ?? row.fullName ?? ''),
+        role: row.role === 'admin' ? 'admin' : 'staff',
+        active: Boolean(row.active),
+      }));
+    }
+    // Fallback to direct select (admins may read staff_profiles or at least own row)
+    const { data: rows, error: selErr } = await supabase
+      .from('staff_profiles')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (selErr) throw new Error(error?.message || selErr.message);
+    return (rows ?? []).map((row) => ({
+      id: String(row.id),
+      email: String(row.email),
+      fullName: String(row.full_name),
+      role: row.role === 'admin' ? 'admin' : 'staff',
+      active: Boolean(row.active),
+    }));
+  }
+  return readLocal<StaffProfile[]>(STORAGE_KEYS.staffTeam, DEFAULT_PREVIEW_STAFF);
+}
+
+export async function manageStaffMember(payload:
+  | { action: 'create'; email: string; fullName: string; role: 'admin' | 'staff'; password?: string }
+  | { action: 'update'; staffId: string; role?: 'admin' | 'staff'; active?: boolean; fullName?: string }
+  | { action: 'reset_password'; email: string },
+): Promise<StaffProfile[]> {
+  if (isSupabaseConfigured && supabase) {
+    if (payload.action === 'reset_password') {
+      await sendStaffPasswordReset(payload.email);
+      return fetchStaffTeam();
+    }
+    const { data, error } = await supabase.functions.invoke('manage-staff', {
+      body: payload,
+    });
+    if (error || data?.error) {
+      throw new Error(
+        friendlyNetworkError(
+          data?.error || error?.message || 'Deploy the manage-staff Edge Function in Supabase to manage staff accounts.',
+        ),
+      );
+    }
+    return fetchStaffTeam();
+  }
+
+  // Preview mode fallback
+  const team = readLocal<StaffProfile[]>(STORAGE_KEYS.staffTeam, DEFAULT_PREVIEW_STAFF);
+  if (payload.action === 'create') {
+    const cleanEmail = payload.email.trim().toLowerCase();
+    if (team.some((m) => m.email === cleanEmail)) {
+      throw new Error('A staff member with that email already exists.');
+    }
+    const next: StaffProfile[] = [
+      ...team,
+      {
+        id: `preview-${crypto.randomUUID().slice(0, 6)}`,
+        email: cleanEmail,
+        fullName: payload.fullName.trim() || cleanEmail,
+        role: payload.role,
+        active: true,
+      },
+    ];
+    writeLocal(STORAGE_KEYS.staffTeam, next);
+    return next;
+  }
+  if (payload.action === 'update') {
+    const next = team.map((m) =>
+      m.id === payload.staffId
+        ? {
+            ...m,
+            role: payload.role ?? m.role,
+            active: payload.active ?? m.active,
+            fullName: payload.fullName ?? m.fullName,
+          }
+        : m,
+    );
+    writeLocal(STORAGE_KEYS.staffTeam, next);
+    return next;
+  }
+  return team;
+}
+
+export async function createManualOrder(input: {
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  countryCode: string;
+  stateRegion: string;
+  lgaDistrict?: string;
+  deliveryAddress: string;
+  currencyPaid: CurrencyCode;
+  exchangeRateUsed: number;
+  shippingFeeNgn: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  carrierName: string;
+  staffNotes?: string;
+  items: Array<{ product: Product; quantity: number }>;
+}): Promise<Order> {
+  const subtotalNgn = input.items.reduce((sum, it) => sum + it.product.priceNgn * it.quantity, 0);
+  const totalNgn = subtotalNgn + Math.max(0, input.shippingFeeNgn);
+  const totalCharged =
+    input.currencyPaid === 'GHS'
+      ? Math.round(totalNgn * input.exchangeRateUsed * 100) / 100
+      : Math.round(totalNgn);
+  const orderRef = `CE-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+  const now = new Date().toISOString();
+
+  if (isSupabaseConfigured && supabase) {
+    const { data: created, error } = await supabase
+      .from('orders')
+      .insert({
+        order_ref: orderRef,
+        customer_name: input.customerName.trim(),
+        customer_email: input.customerEmail.trim().toLowerCase(),
+        customer_phone: input.customerPhone.trim(),
+        recipient_name: input.customerName.trim(),
+        country_code: input.countryCode,
+        state_region: input.stateRegion.trim(),
+        lga_district: input.lgaDistrict?.trim() || null,
+        delivery_address: input.deliveryAddress.trim(),
+        currency_paid: input.currencyPaid,
+        exchange_rate_used: input.exchangeRateUsed,
+        subtotal_ngn: subtotalNgn,
+        discount_ngn: 0,
+        shipping_fee_ngn: Math.max(0, input.shippingFeeNgn),
+        tax_ngn: 0,
+        total_ngn: totalNgn,
+        total_charged: totalCharged,
+        payment_method: input.paymentMethod,
+        payment_status: input.paymentStatus,
+        fulfillment_status: input.paymentStatus === 'paid' ? 'processing' : 'awaiting_payment',
+        carrier_name: input.carrierName,
+        staff_notes: input.staffNotes?.trim() || 'Manual / WhatsApp order',
+      })
+      .select()
+      .single();
+    if (error || !created) throw error ?? new Error('Could not create manual order.');
+
+    const lineRows = input.items.map(({ product, quantity }) => ({
+      order_id: created.id,
+      product_id: product.id,
+      product_title: product.title,
+      product_sku: product.sku,
+      image_url: product.imageUrl,
+      unit_price_ngn: product.priceNgn,
+      quantity,
+      line_total_ngn: product.priceNgn * quantity,
+    }));
+    const { error: itemsErr } = await supabase.from('order_items').insert(lineRows);
+    if (itemsErr) throw itemsErr;
+    if (input.paymentStatus === 'paid') {
+      await supabase.rpc('decrement_order_stock', { p_order_id: created.id });
+    }
+    const { data: full } = await supabase
+      .from('orders')
+      .select('*, order_items(*)')
+      .eq('id', created.id)
+      .single();
+    return mapOrderRow((full ?? { ...created, order_items: lineRows }) as Record<string, unknown>);
+  }
+
+  const order: Order = {
+    id: `ord-${crypto.randomUUID().slice(0, 8)}`,
+    orderRef,
+    customerName: input.customerName.trim(),
+    customerEmail: input.customerEmail.trim().toLowerCase(),
+    customerPhone: input.customerPhone.trim(),
+    recipientName: input.customerName.trim(),
+    countryCode: input.countryCode,
+    stateRegion: input.stateRegion.trim(),
+    lgaDistrict: input.lgaDistrict?.trim() || null,
+    deliveryAddress: input.deliveryAddress.trim(),
+    currencyPaid: input.currencyPaid,
+    exchangeRateUsed: input.exchangeRateUsed,
+    subtotalNgn,
+    discountNgn: 0,
+    shippingFeeNgn: Math.max(0, input.shippingFeeNgn),
+    taxNgn: 0,
+    totalNgn,
+    totalCharged,
+    paymentMethod: input.paymentMethod,
+    paymentStatus: input.paymentStatus,
+    fulfillmentStatus: input.paymentStatus === 'paid' ? 'processing' : 'awaiting_payment',
+    refundStatus: 'none',
+    refundAmountNgn: 0,
+    flwTxRef: null,
+    flwTransactionId: null,
+    carrierName: input.carrierName,
+    trackingNumber: null,
+    staffNotes: input.staffNotes?.trim() || 'Manual / WhatsApp order',
+    stockDeducted: input.paymentStatus === 'paid',
+    createdAt: now,
+    updatedAt: now,
+    items: input.items.map(({ product, quantity }) => ({
+      productId: product.id,
+      productTitle: product.title,
+      productSku: product.sku,
+      imageUrl: product.imageUrl,
+      unitPriceNgn: product.priceNgn,
+      quantity,
+      lineTotalNgn: product.priceNgn * quantity,
+    })),
+  };
+  const existing = readLocal<Order[]>(STORAGE_KEYS.orders, INITIAL_ORDERS);
+  writeLocal(STORAGE_KEYS.orders, [order, ...existing]);
+  return order;
 }

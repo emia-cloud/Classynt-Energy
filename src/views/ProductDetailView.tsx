@@ -8,7 +8,7 @@ import type {
   StoreSettings,
 } from '../types';
 import { CATEGORY_LABELS, formatDate, formatMoney, getDiscountPercent } from '../lib/format';
-import { submitReview } from '../lib/contentService';
+import { submitReview, subscribeNewsletter } from '../lib/contentService';
 import { trackViewContent } from '../lib/analytics';
 import { ProductImage } from '../components/ProductImage';
 
@@ -31,7 +31,7 @@ export function ProductDetailView({
   product,
   relatedProducts,
   reviews,
-  countries,
+  countries: _countries,
   currency,
   settings,
   wishlisted,
@@ -60,6 +60,8 @@ export function ProductDetailView({
   const [revBody, setRevBody] = useState('');
   const [revBusy, setRevBusy] = useState(false);
   const [revMessage, setRevMessage] = useState<string | null>(null);
+  const [restockEmail, setRestockEmail] = useState('');
+  const [restockDone, setRestockDone] = useState(false);
 
   useEffect(() => {
     setActiveImgIdx(0);
@@ -76,7 +78,6 @@ export function ProductDetailView({
     : product.sku;
   const isOutOfStock = effectiveStock <= 0;
   const discountPct = getDiscountPercent(effectivePriceNgn, product.compareAtPriceNgn);
-  const activeCountries = countries.filter((c) => c.active);
 
   const productReviews = useMemo(
     () => reviews.filter((r) => r.productId === product.id && r.approved),
@@ -312,6 +313,47 @@ export function ProductDetailView({
               </a>
             )}
 
+            {isOutOfStock && (
+              <div className="mt-4 rounded-2xl border border-line bg-well/60 p-4">
+                <p className="text-xs font-semibold text-ink">Notify me when back in stock</p>
+                {restockDone ? (
+                  <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
+                    You&apos;re on the list! We&apos;ll email you as soon as {product.title} returns.
+                  </p>
+                ) : (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!restockEmail.trim()) return;
+                      try {
+                        await subscribeNewsletter(restockEmail.trim(), `restock:${product.sku}`);
+                        setRestockDone(true);
+                        setRestockEmail('');
+                      } catch {
+                        // ignore errors cleanly
+                      }
+                    }}
+                    className="mt-2 flex gap-2"
+                  >
+                    <input
+                      type="email"
+                      required
+                      value={restockEmail}
+                      onChange={(e) => setRestockEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="min-h-[38px] flex-1 rounded-full border border-line bg-surface px-3.5 text-xs text-ink"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[38px] rounded-full bg-ink px-4 text-xs font-medium text-canvas cursor-pointer"
+                    >
+                      Notify me
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
             {/* Shipping & Warranty */}
             <div className="mt-8 space-y-3 border-t border-line pt-6 text-sm text-ink-secondary">
               <div className="flex items-start gap-3">
@@ -319,16 +361,16 @@ export function ProductDetailView({
                 <div>
                   <p className="font-medium text-ink">Dispatched via {settings.logisticsPartner}</p>
                   <p className="text-xs text-muted">
-                    {activeCountries.map((c) => `${c.name}: ${c.estimatedDays}`).join(' · ')}
+                    Standard delivery 7–15 business days across Nigeria &amp; Ghana (faster when locally stocked)
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} />
                 <div>
-                  <p className="font-medium text-ink">12-month hardware warranty</p>
+                  <p className="font-medium text-ink">Manufacturer warranty (varies by product)</p>
                   <p className="text-xs text-muted">
-                    7-day returns on unused items · Support via {settings.supportEmail}
+                    14-day claim window for incorrect, damaged, or defective items · {settings.supportEmail}
                   </p>
                 </div>
               </div>

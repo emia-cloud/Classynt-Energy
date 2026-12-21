@@ -13,7 +13,9 @@ import type {
 } from '../types';
 
 import {
+  HERO_AFRICA_IMAGE,
   HERO_IMAGE,
+  HERO_SYSTEMS_IMAGE,
   IMG_FAN,
   IMG_LAMP,
   IMG_ROUTER,
@@ -21,7 +23,7 @@ import {
   STORY_IMAGE,
 } from '../lib/media';
 
-export { HERO_IMAGE, IMG_FAN, IMG_LAMP, IMG_ROUTER, IMG_SPEAKER, STORY_IMAGE };
+export { HERO_AFRICA_IMAGE, HERO_IMAGE, HERO_SYSTEMS_IMAGE, IMG_FAN, IMG_LAMP, IMG_ROUTER, IMG_SPEAKER, STORY_IMAGE };
 
 export const INITIAL_SETTINGS: StoreSettings = {
   brandName: 'Classynt Energy',
@@ -34,54 +36,54 @@ export const INITIAL_SETTINGS: StoreSettings = {
   supportEmail: 'support@jeohelios.com',
   whatsappNumber: '+2348000000000',
   logisticsPartner: 'GIG Logistics',
-  heroImageUrl: HERO_IMAGE,
-  heroEyebrow: 'Classynt Energy · Formerly JeoHelios',
-  heroHeadline: 'Quiet solar essentials built for everyday Africa.',
+  heroImageUrl: HERO_SYSTEMS_IMAGE,
+  heroEyebrow: 'Trusted Partnerships · Classynt Group',
+  heroHeadline: 'Premium Solar Systems From Trusted Global Brands',
   heroSubtitle:
-    'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
-  heroCtaText: 'Shop the collection',
+    'We partner with leading solar manufacturers to bring certified panels, inverters, batteries, and everyday solar essentials—delivering dependable performance for African homes and businesses.',
+  heroCtaText: 'View Solutions',
   heroSlides: [
     {
       id: 'slide-1',
-      eyebrow: 'Classynt Energy · Formerly JeoHelios',
-      headline: 'Quiet solar essentials built for everyday Africa.',
+      eyebrow: 'Trusted Partnerships · Formerly JeoHelios',
+      headline: 'Premium Solar Systems From Trusted Global Brands',
       subtitle:
-        'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
-      ctaText: 'Shop the collection',
-      secondaryCtaText: 'Get a bulk quote',
-      imageUrl: HERO_IMAGE,
+        'We partner with leading solar manufacturers to bring you certified panels, inverters, batteries, and complete energy systems—built for dependable performance and lasting value across Africa.',
+      ctaText: 'View Solutions',
+      secondaryCtaText: 'Get a Quote',
+      imageUrl: HERO_SYSTEMS_IMAGE,
       targetCategory: 'all',
     },
     {
       id: 'slide-2',
-      eyebrow: 'Off-Grid Connectivity',
-      headline: 'Stay online 24/7 with solar 4G WiFi.',
+      eyebrow: 'Empowering Africa Through Solar Innovation',
+      headline: 'Powering Africa With Smarter Solar Solutions',
       subtitle:
-        'IP66 weatherproof outdoor routers built for homes, offices, CCTV sites, and remote compounds with multi-day rainy reserve.',
-      ctaText: 'Shop 4G routers',
+        'Reliable solar technology built for African homes, businesses, and communities—helping you save more, stay connected, and enjoy uninterrupted power.',
+      ctaText: 'Shop Solar Solutions',
       secondaryCtaText: 'Track an order',
-      imageUrl: IMG_ROUTER,
-      targetCategory: 'routers',
+      imageUrl: HERO_AFRICA_IMAGE,
+      targetCategory: 'all',
     },
     {
       id: 'slide-3',
-      eyebrow: 'All-Night Comfort',
-      headline: 'Whisper-quiet cooling & warm backup lighting.',
+      eyebrow: 'Commercial & Bulk Supply',
+      headline: 'Bulk & Commercial Solar Lighting Projects',
       subtitle:
-        'Pair brushless solar pedestal fans with frosted 10,000 mAh power bank lanterns for calm nights without grid power.',
-      ctaText: 'Shop solar fans',
-      secondaryCtaText: 'Read solar guides',
+        'Tailored solar lighting, cooling fans, outdoor 4G routers, and power banks for estates, schools, offices, and communities across Nigeria and Ghana.',
+      ctaText: 'Explore Catalog',
+      secondaryCtaText: 'Get a Quote',
       imageUrl: STORY_IMAGE,
       targetCategory: 'solar_fans',
     },
   ],
   storyImageUrl: STORY_IMAGE,
-  storyEyebrow: 'Our transition from JeoHelios',
-  storyHeadline: 'Thoughtful off-grid hardware, delivered with care.',
+  storyEyebrow: 'Formerly JeoHelios · Under Classynt Group',
+  storyHeadline: 'Empowering Africa Through Solar Innovation.',
   storyBody:
-    'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, solar power banks, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
+    'Formerly known as JeoHelios, now Classynt Energy under Classynt Group, founded by Emmanuel Oche Jerome. Our mission is to provide affordable, dependable solar solutions that improve everyday life while supporting Africa’s transition toward cleaner, sustainable energy—evolving from a trusted solar retailer into an innovative clean-energy technology developer.',
   footerTagline:
-    'Quiet, dependable solar fans, outdoor 4G routers, power banks, speakers, and lighting designed for everyday life across Africa.',
+    'Empowering Africa Through Solar Innovation. Formerly known as JeoHelios, now Classynt Energy under Classynt Group.',
   accentColor: '#b87314',
   socialFacebook: 'https://facebook.com',
   socialInstagram: 'https://instagram.com',
@@ -538,50 +540,60 @@ export const INITIAL_REVIEWS: ProductReview[] = [
 export const INITIAL_GUIDES: SolarGuide[] = [
   {
     id: 'guide-1',
-    slug: 'how-to-choose-the-right-solar-essentials',
+    slug: 'how-to-choose-the-right-solar-power-system-for-your-home',
     tag: 'Solar Buying Guide',
-    title: 'How to Choose the Right Solar Essentials for Your Home',
+    title: 'How to Choose the Right Solar Power System for Your Home',
     excerpt:
-      'Pick the right fan size, backup battery capacity, and lighting runtime based on how your household actually uses power.',
-    content: `Choosing reliable solar hardware does not need complex electrical math. Start by listing the three essentials that disrupt your evening most when grid power goes out: cooling, lighting, and staying connected.
+      'Investing in solar energy is one of the smartest decisions you can make—but only if you size panels, batteries, and inverters to your real daily usage.',
+    content: `Investing in solar energy is one of the smartest decisions you can make—but only when the system matches your actual appliance loads instead of a generic one-size-fits-all package.
 
-1. Match fan size to your room
-For bedrooms, dorms, and home desks, a 12-inch rechargeable table fan keeps airflow calm and quiet for up to 14 hours. For living rooms and family bedrooms, step up to an 18-inch brushless stand fan with a dedicated 20W outdoor solar panel.
+## 1. Evaluate Solar Panel Types
+- Monocrystalline Panels: Higher efficiency, stronger performance in hot African climates, longer lifespan, and require less roof space—ideal for most homes.
+- Polycrystalline Panels: More budget-friendly with slightly lower efficiency, great for tighter budgets with generous mounting space.
 
-2. Keep WiFi and CCTV uninterrupted
-Outdoor solar 4G routers eliminate UPS swaps and generator fueling. Mount the panel facing south-east with clear daytime sky, insert any unlocked 4G SIM (MTN, Airtel, Glo, Telecel), and enjoy multi-day battery autonomy.
+## 2. Pick the Right Battery Storage
+- Lithium Batteries: Longer lifespan, faster charging, lightweight build, and maintenance-free (higher upfront cost, lower lifetime cost).
+- Deep Cycle Lead-Acid Batteries: More affordable initially and dependable, though heavier with a shorter lifespan and routine maintenance needs.
 
-3. Layer lighting and phone charging
-A frosted 10,000 mAh solar lantern doubles as glare-free evening lighting and an emergency phone charger, saving your larger fan or router battery solely for what it does best.
+## 3. Select the Proper Inverter
+Match inverter capacity to your total appliance load, battery compatibility, and future growth. One crucial rule: never undersize your inverter.
 
-Need help sizing hardware for an office, school, or estate? Request a custom quote through our Bulk Quote page and our team will recommend the ideal mix.`,
-    coverImageUrl: HERO_IMAGE,
-    readTimeMinutes: 4,
+## 4. Account for Location, Shading & Expansion
+Factor in roof direction, seasonal weather, and shading from trees or walls. Also plan ahead for appliances you might add later such as freezers, water pumps, air conditioning, or a home office setup.
+
+## Common Mistakes to Avoid
+- Buying strictly on the cheapest upfront price
+- Neglecting battery quality or mixing incompatible components
+- Choosing an undersized inverter that cannot handle peak loads
+
+Need help sizing hardware for your home, school, or business? Reach out through our Bulk Quote page or WhatsApp support desk.`,
+    coverImageUrl: HERO_SYSTEMS_IMAGE,
+    readTimeMinutes: 5,
     published: true,
     createdAt: '2026-11-18T10:00:00Z',
   },
   {
     id: 'guide-2',
-    slug: 'solar-energy-explained-nigeria-ghana',
+    slug: 'solar-energy-explained-everything-you-need-to-know',
     tag: 'Solar Basics',
-    title: 'Solar Energy Explained: What to Know Before You Buy',
+    title: 'Solar Energy Explained: Everything You Need to Know Before Buying',
     excerpt:
-      'Understand monocrystalline panels, lithium battery life, rainy-season backup, and how to care for your solar gear in West Africa.',
-    content: `Modern portable solar devices are simpler and far more durable than older lead-acid systems. Here are the practical facts worth knowing before ordering:
+      'Understand how PV panels convert sunlight into usable power, cloudy-weather performance, battery storage, and simple routine maintenance.',
+    content: `Electricity is essential to modern life, yet unreliable power supply and rising energy costs make dependable solar power more valuable than ever.
 
-Monocrystalline panels charge faster
-Every Classynt Energy stand fan and outdoor router pairs high-efficiency monocrystalline cells that gather meaningful charge even during hazy harmattan mornings or partly cloudy skies in Lagos and Accra.
+## How Solar Energy Works
+Solar photovoltaic (PV) panels capture daylight and convert it into Direct Current (DC) electricity. An inverter then converts DC electricity into Alternating Current (AC) power to run your household or office appliances.
 
-Lithium batteries last years longer
-Deep-cycle lithium packs handle frequent nightly discharges far better than sealed lead-acid batteries, delivering lighter weight and faster AC/USB-C top-ups when grid power is available.
+## Does Solar Work on Cloudy or Rainy Days?
+Yes. Solar panels do not need blazing direct sunshine to generate power—they continue producing electricity on overcast and rainy days, though at reduced output compared to peak sun hours.
 
-Keep your panel clean for peak speed
-Dust settles quickly during dry season. Wiping your solar panel gently with a damp microfiber cloth every two to three weeks keeps charging speed close to 100%.
+## Why Batteries Matter
+If you want uninterrupted power overnight or during grid outages, battery storage is essential. Batteries store excess daytime solar generation so lights, fans, routers, and devices keep running smoothly after sunset.
 
-Use your 12-month warranty
-Every unit ships brand new with our 12-month hardware warranty and direct WhatsApp technical support across Nigeria and Ghana.`,
-    coverImageUrl: STORY_IMAGE,
-    readTimeMinutes: 5,
+## Simple Routine Maintenance
+Solar systems need minimal upkeep. Wiping dust off solar panels with a clean damp cloth every few weeks—especially during dry/harmattan season—keeps charging efficiency strong year-round.`,
+    coverImageUrl: HERO_AFRICA_IMAGE,
+    readTimeMinutes: 4,
     published: true,
     createdAt: '2026-12-01T10:00:00Z',
   },
@@ -591,18 +603,18 @@ export const INITIAL_FAQS: FaqItem[] = [
   {
     id: 'faq-1',
     category: 'Buying',
-    question: 'How do I choose the right solar essentials for my needs?',
+    question: 'How do I choose the right solar system for my needs?',
     answer:
-      'Start with the appliances you rely on most during outages — cooling (12″ or 18″ solar fans), internet (outdoor 4G routers), lighting, or phone backup. Check our Knowledge Hub guides or tap the WhatsApp button for a quick recommendation.',
+      'We recommend choosing a solar solution based on the appliances you want to power, your daily energy usage, and your budget. Our Knowledge Hub buying guides can help you make the right decision before purchasing.',
     sortOrder: 1,
     active: true,
   },
   {
     id: 'faq-2',
     category: 'Shipping',
-    question: 'Which countries do you currently deliver to?',
+    question: 'Which countries does Classynt Energy currently deliver to?',
     answer:
-      'We currently deliver across all 36 states + FCT in Nigeria and all 16 regions in Ghana via GIG Logistics, with additional African markets launching next.',
+      'We currently deliver to eligible destinations across Nigeria and Ghana via GIG Logistics, with additional African countries launching soon.',
     sortOrder: 2,
     active: true,
   },
@@ -611,7 +623,7 @@ export const INITIAL_FAQS: FaqItem[] = [
     category: 'Shipping',
     question: 'How long does delivery take?',
     answer:
-      'Lagos orders typically arrive in 1–2 business days, other Nigerian states in 2–4 business days, and Ghana deliveries (including Greater Accra and Kumasi) in 4–7 business days.',
+      'Standard estimated delivery windows are 7–15 business days depending on the item, supplier dispatch, and your region. Locally stocked metro orders in Lagos and Abuja can arrive sooner via GIG Logistics.',
     sortOrder: 3,
     active: true,
   },
@@ -620,16 +632,16 @@ export const INITIAL_FAQS: FaqItem[] = [
     category: 'Products',
     question: 'Are your solar products brand new?',
     answer:
-      'Yes. Every product is brand new, factory quality-checked, and backed by a 12-month hardware warranty.',
+      'Yes. All Classynt Energy (formerly JeoHelios) products are sourced brand new from trusted global manufacturers and suppliers.',
     sortOrder: 4,
     active: true,
   },
   {
     id: 'faq-5',
     category: 'Orders',
-    question: 'How can I track my order?',
+    question: 'Can I track my order?',
     answer:
-      'Visit Track Order anytime with your order reference (e.g. CE-8492A1) and checkout email. Once dispatched, your GIG Logistics waybill number appears right on the tracking page.',
+      'Yes. Visit our Track Order page anytime with your order reference and checkout email to see fulfillment updates and your GIG Logistics waybill number once dispatched.',
     sortOrder: 5,
     active: true,
   },
@@ -638,7 +650,7 @@ export const INITIAL_FAQS: FaqItem[] = [
     category: 'Payments',
     question: 'What payment methods do you accept?',
     answer:
-      'We accept debit/credit cards, bank transfers, USSD, and Mobile Money (MoMo in Ghana) securely through Flutterwave in NGN and GHS.',
+      'We accept secure regional payments via Flutterwave (cards, bank transfers, USSD, and Mobile Money in Ghana) supporting both NGN and GHS.',
     sortOrder: 6,
     active: true,
   },
@@ -647,16 +659,16 @@ export const INITIAL_FAQS: FaqItem[] = [
     category: 'Warranty',
     question: 'Do your products come with a warranty?',
     answer:
-      'Yes — every Classynt Energy item carries a 12-month warranty covering manufacturing defects. You can file a warranty claim straight from the Track Order page.',
+      'Warranty availability depends on the specific product and manufacturer. Check each individual product detail page for its exact warranty terms and coverage.',
     sortOrder: 7,
     active: true,
   },
   {
     id: 'faq-8',
     category: 'Orders',
-    question: 'Can I cancel or return my order?',
+    question: 'Can I cancel my order?',
     answer:
-      'Orders not yet dispatched can be cancelled for a full refund. Unused items in original packaging can be returned within 7 days of delivery. Open a request under Track Order or see our Returns Policy.',
+      'Orders not yet processed or dispatched may be cancelled by contacting our support desk immediately or submitting a cancellation request from the Track Order page. Change-of-mind returns after delivery are not accepted.',
     sortOrder: 8,
     active: true,
   },
@@ -665,7 +677,7 @@ export const INITIAL_FAQS: FaqItem[] = [
     category: 'Warranty',
     question: 'What should I do if my order arrives damaged?',
     answer:
-      'Take a quick photo within 48 hours of delivery and submit a Damaged Item claim from the Track Order page (or message our WhatsApp desk). We will arrange a priority replacement.',
+      'Please contact us within 14 days of delivery with clear photos or video evidence. Replacements or refunds are reviewed case-by-case strictly for incorrect, damaged, or defective items.',
     sortOrder: 9,
     active: true,
   },
@@ -674,7 +686,7 @@ export const INITIAL_FAQS: FaqItem[] = [
     category: 'Wholesale',
     question: 'Do you offer commercial or bulk solar orders?',
     answer:
-      'Yes! We supply estates, offices, schools, hotels, and resellers across Nigeria and Ghana with volume pricing. Use the Get a Quote page to receive a tailored proforma invoice.',
+      'Yes. We welcome commercial and bulk solar project inquiries for homes, estates, schools, businesses, and communities. Submit your project details via our Bulk Quote page for a tailored quotation.',
     sortOrder: 10,
     active: true,
   },

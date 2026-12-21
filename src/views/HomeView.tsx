@@ -45,6 +45,8 @@ interface HomeViewProps {
   onGoTrack: () => void;
   onGoGuides: (slug?: string) => void;
   onGoInfo: (page: InfoPageSlug) => void;
+  onGoShop: (category?: 'all' | ProductCategory) => void;
+  onGoCalculator: () => void;
 }
 
 type SortKey = 'featured' | 'price_asc' | 'price_desc' | 'newest';
@@ -84,6 +86,8 @@ export function HomeView({
   onGoTrack,
   onGoGuides,
   onGoInfo,
+  onGoShop,
+  onGoCalculator,
 }: HomeViewProps) {
   const slides = settings.heroSlides?.length
     ? settings.heroSlides
@@ -503,9 +507,32 @@ export function HomeView({
             </button>
           </div>
         ) : (
-          <div className="mt-10 grid grid-cols-1 gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredProducts.map(renderCard)}
-          </div>
+          <>
+            <div className="mt-10 grid grid-cols-1 gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredProducts.slice(0, 6).map(renderCard)}
+            </div>
+            <div className="mt-12 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => onGoShop(selectedCategory)}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-ink px-8 text-sm font-medium text-canvas transition hover:opacity-90 cursor-pointer"
+              >
+                <span>
+                  {filteredProducts.length > 6
+                    ? `Browse all ${filteredProducts.length} products`
+                    : 'Open Full Store Catalog'}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onGoCalculator}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-line bg-surface px-7 text-sm font-medium text-ink transition hover:border-ink cursor-pointer"
+              >
+                <span>Solar Sizing Calculator</span>
+              </button>
+            </div>
+          </>
         )}
       </section>
 
@@ -562,7 +589,7 @@ export function HomeView({
               <div>
                 <dt className="text-xs text-muted">Hardware Coverage</dt>
                 <dd className="mt-1 font-display text-base font-semibold text-ink">
-                  12-month warranty
+                  14-day claim window
                 </dd>
               </div>
             </dl>

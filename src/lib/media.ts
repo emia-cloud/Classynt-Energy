@@ -1,11 +1,16 @@
 import heroSolarLivingRoom from '../assets/images/hero_solar_living_room_1797808477065.jpg';
+import heroSolarSystems from '../assets/images/hero_solar_systems_1797824105274.jpg';
+import heroAfricaRooftop from '../assets/images/hero_africa_rooftop_1797824126247.jpg';
 import storySolarLifestyle from '../assets/images/story_solar_lifestyle_1797808476549.jpg';
 import productSolarFan from '../assets/images/product_solar_fan_1797808475418.jpg';
 import productSolarRouter from '../assets/images/product_solar_router_1797808476784.jpg';
 import productSolarSpeaker from '../assets/images/product_solar_speaker_1797808477395.jpg';
 import productSolarLamp from '../assets/images/product_solar_lamp_1797808477362.jpg';
 
-export const HERO_IMAGE = heroSolarLivingRoom;
+export const HERO_IMAGE = heroSolarSystems;
+export const HERO_SYSTEMS_IMAGE = heroSolarSystems;
+export const HERO_AFRICA_IMAGE = heroAfricaRooftop;
+export const HERO_LIVING_IMAGE = heroSolarLivingRoom;
 export const STORY_IMAGE = storySolarLifestyle;
 export const IMG_FAN = productSolarFan;
 export const IMG_ROUTER = productSolarRouter;

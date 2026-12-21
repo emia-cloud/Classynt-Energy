@@ -1,4 +1,4 @@
-import { Minus, Plus, Trash2, X } from 'lucide-react';
+import { MessageCircle, Minus, Plus, Trash2, X } from 'lucide-react';
 import type { CartItem, CurrencyCode, Product, StoreSettings } from '../types';
 import { formatMoney } from '../lib/format';
 import { ProductImage } from './ProductImage';
@@ -212,6 +212,26 @@ export function CartDrawer({
             >
               Proceed to Checkout
             </button>
+            {settings.whatsappNumber.replace(/[^\d]/g, '') && (
+              <a
+                href={`https://wa.me/${settings.whatsappNumber.replace(/[^\d]/g, '')}?text=${encodeURIComponent(
+                  `Hello ${settings.brandName}, I'd like help/to order these items:\n` +
+                    lines
+                      .map(
+                        (l) =>
+                          `• ${l.quantity}x ${l.product.title}${l.variantLabel ? ` (${l.variantLabel})` : ''}`,
+                      )
+                      .join('\n') +
+                    `\nSubtotal: ${formatMoney(subtotalNgn, currency, settings.ngnToGhsRate)}`,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2.5 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-[#16A34A]/40 bg-[#16A34A]/5 text-xs font-medium text-[#15803D] dark:text-[#4ADE80] transition hover:bg-[#16A34A]/10"
+              >
+                <MessageCircle className="h-4 w-4" />
+                <span>Share bag on WhatsApp</span>
+              </a>
+            )}
           </div>
         )}
       </aside>

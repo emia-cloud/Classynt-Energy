@@ -98,6 +98,38 @@ serve(async (req) => {
           // ignore email errors
         }
       }
+      // Send optional WhatsApp alert to store owner/staff
+      const waText = `New Paid Order: ${String(order.order_ref)}\nCustomer: ${String(order.customer_name)} (${String(order.customer_phone)})\nTotal: ${String(order.currency_paid)} ${String(order.total_charged)}\nLocation: ${String(order.state_region)}, ${String(order.country_code)}`;
+      try {
+        const metaToken = Deno.env.get("WHATSAPP_CLOUD_TOKEN");
+        const metaPhoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+        const adminNumber = (Deno.env.get("ADMIN_WHATSAPP_NUMBER") ?? "").replace(/[^\d]/g, "");
+        if (metaToken && metaPhoneId && adminNumber) {
+          await fetch(`https://graph.facebook.com/v20.0/${metaPhoneId}/messages`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${metaToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              messaging_product: "whatsapp",
+              to: adminNumber,
+              type: "text",
+              text: { body: waText },
+            }),
+          });
+        } else {
+          const cmbPhone = Deno.env.get("CALLMEBOT_PHONE");
+          const cmbKey = Deno.env.get("CALLMEBOT_API_KEY");
+          if (cmbPhone && cmbKey) {
+            await fetch(
+              `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(cmbPhone)}&text=${encodeURIComponent(waText)}&apikey=${encodeURIComponent(cmbKey)}`,
+            );
+          }
+        }
+      } catch {
+        // ignore alert errors
+      }
     }
 
     return new Response("OK", { status: 200 });

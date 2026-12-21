@@ -20,6 +20,7 @@ interface HeaderProps {
   onOpenBag: () => void;
   onGoTrack: () => void;
   onGoAdmin: () => void;
+  onGoCalculator?: () => void;
 }
 
 export function Header({
@@ -40,6 +41,7 @@ export function Header({
   onOpenBag,
   onGoTrack,
   onGoAdmin,
+  onGoCalculator,
 }: HeaderProps) {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -196,31 +198,28 @@ export function Header({
           </div>
         </div>
 
-        {/* Mobile drawer menu */}
+        {/* Mobile dropdown menu — major pages only */}
         {mobileMenuOpen && (
           <div className="border-t border-line bg-surface px-4 py-3 lg:hidden animate-fade-rise">
             <nav aria-label="Mobile" className="grid grid-cols-1 divide-y divide-line/60">
               {[
-                { label: 'Shop All Essentials', action: () => onSelectCategory('all') },
-                { label: 'Solar Fans', action: () => onSelectCategory('solar_fans') },
-                { label: '4G Routers', action: () => onSelectCategory('routers') },
-                { label: 'Solar Power Banks', action: () => onSelectCategory('power_banks') },
-                { label: 'Speakers', action: () => onSelectCategory('speakers') },
-                { label: 'Lighting', action: () => onSelectCategory('lighting') },
+                { label: 'Home', action: onGoHome },
+                { label: 'Shop All Products', action: () => onSelectCategory('all') },
+                ...(onGoCalculator ? [{ label: 'Solar Sizing Calculator', action: onGoCalculator }] : []),
                 { label: 'Knowledge Hub (Guides)', action: onGoGuides },
-                { label: 'Bulk / Commercial Quote', action: () => onGoInfo('quote') },
-                { label: 'My Account & Wishlist', action: onGoAccount },
-                { label: 'Track Order & Returns', action: onGoTrack },
+                { label: 'Bulk Quote', action: () => onGoInfo('quote') },
                 { label: 'FAQ', action: () => onGoInfo('faq') },
                 { label: 'About Us', action: () => onGoInfo('about') },
-                { label: 'Contact Support', action: () => onGoInfo('contact') },
+                { label: 'Contact', action: () => onGoInfo('contact') },
+                { label: 'Track Order & Returns', action: onGoTrack },
+                { label: 'My Account & Wishlist', action: onGoAccount },
                 { label: 'Staff Portal', action: onGoAdmin },
               ].map((item) => (
                 <button
                   key={item.label}
                   type="button"
                   onClick={() => run(item.action)}
-                  className="flex min-h-[44px] w-full items-center text-left text-sm font-medium text-ink hover:text-accent cursor-pointer"
+                  className="flex min-h-[44px] w-full items-center text-left text-sm font-medium text-ink transition-colors hover:text-accent cursor-pointer"
                 >
                   {item.label}
                 </button>

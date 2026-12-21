@@ -24,7 +24,12 @@ import {
   INITIAL_SETTINGS,
   INITIAL_ZONE_RATES,
 } from './data/seed';
-import { fetchStorefrontData } from './lib/dataService';
+import {
+  fetchStorefrontData,
+  loadRecentlyViewed,
+  pushRecentlyViewed,
+} from './lib/dataService';
+import { updateDocumentSeo } from './lib/seo';
 import {
   getActiveCustomerSession,
   loadLocalWishlist,
@@ -48,7 +53,10 @@ import { CartDrawer } from './components/CartDrawer';
 import { SearchOverlay } from './components/SearchOverlay';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { CookieBanner } from './components/CookieBanner';
+import { CompareBarAndModal } from './components/CompareModal';
 import { HomeView } from './views/HomeView';
+import { ShopView } from './views/ShopView';
+import { SolarCalculatorView } from './views/SolarCalculatorView';
 import { ProductDetailView } from './views/ProductDetailView';
 import { CheckoutView } from './views/CheckoutView';
 import { OrderConfirmationView } from './views/OrderConfirmationView';
@@ -77,6 +85,8 @@ const INFO_PAGES: InfoPageSlug[] = [
 function parseRouteFromPath(): AppRoute {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/admin') return { view: 'admin' };
+  if (path === '/shop') return { view: 'shop', category: 'all' };
+  if (path === '/calculator') return { view: 'calculator' };
   if (path === '/track') return { view: 'track' };
   if (path === '/checkout') return { view: 'checkout' };
   if (path === '/account') return { view: 'account' };
@@ -132,6 +142,9 @@ export default function App() {
 
   const [bagOpen, setBagOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => loadRecentlyViewed());
   const [cookieConsent, setCookieConsentState] = useState(() => getCookieConsent());
   const [lastConfirmation, setLastConfirmation] = useState<{
     order: Order | null;
@@ -266,14 +279,24 @@ export default function App() {
 
   const handleSelectCategory = (category: 'all' | ProductCategory) => {
     setSelectedCategory(category);
-    if (route.view !== 'home') {
-      navigate({ view: 'home' }, '/');
-      window.setTimeout(() => {
-        document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
-      }, 90);
-    } else {
-      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
-    }
+    navigate({ view: 'shop', category }, '/shop');
+  };
+
+  const handleToggleCompare = (productId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) return prev.filter((id) => id !== productId);
+      if (prev.length >= 3) {
+        showToast('You can compare up to 3 products side by side.');
+        return prev;
+      }
+      return [...prev, productId];
+    });
+  };
+
+  const openProduct = (slug: string) => {
+    const match = products.find((p) => p.slug === slug);
+    if (match) setRecentlyViewedIds(pushRecentlyViewed(match.id));
+    navigate({ view: 'product', slug }, `/product/${slug}`);
   };
 
   const handleToggleWishlist = (productId: string) => {
@@ -358,6 +381,43 @@ export default function App() {
     setCookieConsentState('declined');
   };
 
+  const activeProduct =
+    route.view === 'product'
+      ? products.find((p) => p.slug === route.slug && p.active) ?? null
+      : null;
+
+  useEffect(() => {
+    if (route.view === 'admin') {
+      updateDocumentSeo({
+        title: `Staff Portal | ${settings.brandName}`,
+        description: `Manage ${settings.brandName} products, orders, team, and storefront content.`,
+      });
+    } else if (activeProduct) {
+      updateDocumentSeo({
+        title: `${activeProduct.title} | ${settings.brandName}`,
+        description: activeProduct.shortTagline || activeProduct.description.slice(0, 155),
+        product: activeProduct,
+        currency,
+        settings,
+      });
+    } else if (route.view === 'shop') {
+      updateDocumentSeo({
+        title: `Shop Solar Solutions | ${settings.brandName}`,
+        description: `Browse solar fans, outdoor 4G routers, power banks, speakers, and lighting delivered to Nigeria & Ghana.`,
+      });
+    } else if (route.view === 'calculator') {
+      updateDocumentSeo({
+        title: `Solar Sizing Calculator | ${settings.brandName}`,
+        description: `Calculate your home or office solar load and backup hours to find the right solar system.`,
+      });
+    } else {
+      updateDocumentSeo({
+        title: `${settings.brandName} — Empowering Africa Through Solar Innovation`,
+        description: settings.heroSubtitle,
+      });
+    }
+  }, [activeProduct, route.view, settings, currency]);
+
   const bagCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   // Admin portal uses dedicated full-screen workspace shell
@@ -396,11 +456,6 @@ export default function App() {
     );
   }
 
-  const activeProduct =
-    route.view === 'product'
-      ? products.find((p) => p.slug === route.slug && p.active) ?? null
-      : null;
-
   const showCookieBanner =
     settings.cookieBannerEnabled &&
     cookieConsent === null &&
@@ -429,6 +484,7 @@ export default function App() {
         onOpenBag={() => setBagOpen(true)}
         onGoTrack={() => navigate({ view: 'track' }, '/track')}
         onGoAdmin={() => navigate({ view: 'admin' }, '/admin')}
+        onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
       />
 
       <div className="flex-1">
@@ -450,11 +506,39 @@ export default function App() {
             onChangeCategory={setSelectedCategory}
             onChangeCurrency={setCurrency}
             onToggleWishlist={handleToggleWishlist}
-            onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
+            onOpenProduct={openProduct}
             onQuickAdd={(product) => handleAddToBag(product, 1)}
             onGoTrack={() => navigate({ view: 'track' }, '/track')}
             onGoGuides={(slug) => navigate({ view: 'guides', slug }, slug ? `/guides/${slug}` : '/guides')}
             onGoInfo={(page) => navigate({ view: 'info', page }, `/${page}`)}
+            onGoShop={(cat) => handleSelectCategory(cat ?? 'all')}
+            onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
+          />
+        ) : route.view === 'shop' ? (
+          <ShopView
+            products={products}
+            reviews={reviews}
+            settings={settings}
+            currency={currency}
+            initialCategory={route.category ?? selectedCategory}
+            wishlistIds={wishlistIds}
+            compareIds={compareIds}
+            recentlyViewedIds={recentlyViewedIds}
+            onChangeCurrency={setCurrency}
+            onToggleWishlist={handleToggleWishlist}
+            onToggleCompare={handleToggleCompare}
+            onOpenProduct={openProduct}
+            onQuickAdd={(product) => handleAddToBag(product, 1)}
+            onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
+          />
+        ) : route.view === 'calculator' ? (
+          <SolarCalculatorView
+            products={products}
+            currency={currency}
+            settings={settings}
+            onBack={() => navigate({ view: 'shop', category: 'all' }, '/shop')}
+            onOpenProduct={openProduct}
+            onQuickAdd={(product) => handleAddToBag(product, 1)}
           />
         ) : route.view === 'product' ? (
           activeProduct ? (
@@ -622,6 +706,24 @@ export default function App() {
       <FloatingWhatsApp
         settings={settings}
         contextLabel={activeProduct ? activeProduct.title : undefined}
+      />
+
+      <CompareBarAndModal
+        products={compareIds
+          .map((id) => products.find((p) => p.id === id))
+          .filter((p): p is Product => Boolean(p))}
+        currency={currency}
+        settings={settings}
+        open={compareOpen}
+        onOpen={() => setCompareOpen(true)}
+        onClose={() => setCompareOpen(false)}
+        onRemove={(id) => setCompareIds((prev) => prev.filter((x) => x !== id))}
+        onClear={() => {
+          setCompareIds([]);
+          setCompareOpen(false);
+        }}
+        onQuickAdd={(p) => handleAddToBag(p, 1)}
+        onOpenProduct={openProduct}
       />
 
       <CookieBanner

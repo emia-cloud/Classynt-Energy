@@ -35,6 +35,40 @@ async function sendReceiptEmail(order: Record<string, unknown>) {
   }
 }
 
+async function sendWhatsAppOrderAlert(order: Record<string, unknown>) {
+  const text = `New Paid Order: ${String(order.order_ref)}\nCustomer: ${String(order.customer_name)} (${String(order.customer_phone)})\nTotal: ${String(order.currency_paid)} ${String(order.total_charged)}\nLocation: ${String(order.state_region)}, ${String(order.country_code)}`;
+  try {
+    const metaToken = Deno.env.get("WHATSAPP_CLOUD_TOKEN");
+    const metaPhoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+    const adminNumber = (Deno.env.get("ADMIN_WHATSAPP_NUMBER") ?? "").replace(/[^\d]/g, "");
+    if (metaToken && metaPhoneId && adminNumber) {
+      await fetch(`https://graph.facebook.com/v20.0/${metaPhoneId}/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${metaToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: adminNumber,
+          type: "text",
+          text: { body: text },
+        }),
+      });
+      return;
+    }
+    const cmbPhone = Deno.env.get("CALLMEBOT_PHONE");
+    const cmbKey = Deno.env.get("CALLMEBOT_API_KEY");
+    if (cmbPhone && cmbKey) {
+      await fetch(
+        `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(cmbPhone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(cmbKey)}`,
+      );
+    }
+  } catch {
+    // Never block payment verification
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -112,6 +146,7 @@ serve(async (req) => {
       // Atomic, idempotent stock deduction + promo usage count increment
       await supabase.rpc("decrement_order_stock", { p_order_id: order.id });
       await sendReceiptEmail(order as Record<string, unknown>);
+      await sendWhatsAppOrderAlert(order as Record<string, unknown>);
 
       return new Response(
         JSON.stringify({ verified: true, orderRef: order.order_ref, status: "paid" }),

@@ -95,7 +95,11 @@ export function Footer({
               {settings.brandName}
             </p>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted">
-              {settings.footerTagline} Formerly {settings.formerBrandName}.
+              {settings.footerTagline}
+              {!settings.footerTagline
+                .toLowerCase()
+                .includes(settings.formerBrandName.toLowerCase()) &&
+                ` Formerly ${settings.formerBrandName}.`}
             </p>
             <div className="mt-4">
               <label htmlFor="footer-cat-jump" className="block text-xs font-medium text-ink-secondary">

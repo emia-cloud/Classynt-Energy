@@ -172,41 +172,85 @@ export function InfoPagesView({
           {page === 'about' && (
             <div className="space-y-6">
               <p className="text-xs font-semibold uppercase tracking-widest text-accent">
-                Our Story · Formerly {settings.formerBrandName}
+                Formerly {settings.formerBrandName} · Under Classynt Group
               </p>
               <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-                {settings.storyHeadline}
+                {settings.pageContents?.about?.headline?.trim() || settings.storyHeadline}
               </h1>
-              <p className="text-base leading-relaxed text-ink-secondary">{settings.storyBody}</p>
+              <div className="rounded-2xl border border-line bg-well/60 px-5 py-4 text-sm leading-relaxed text-ink">
+                <p className="font-medium">
+                  Formerly known as <span className="text-accent">{settings.formerBrandName}</span>,
+                  now <span className="text-accent">{settings.brandName}</span> under{' '}
+                  <strong>Classynt Group</strong>.
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  <strong className="text-ink">Emmanuel Oche Jerome</strong> — Founder &amp; Chief Executive Officer
+                </p>
+              </div>
+              {settings.pageContents?.about?.body?.trim() ? (
+                <div className="whitespace-pre-line text-sm leading-relaxed text-ink-secondary sm:text-base">
+                  {settings.pageContents.about.body}
+                </div>
+              ) : (
+                <>
+                  <p className="text-base leading-relaxed text-ink-secondary">
+                    {settings.brandName} was founded with a clear, singular purpose: to help solve
+                    Africa&apos;s persistent energy challenges using dependable solar technology.
+                    Based in Nigeria and currently delivering to Nigeria and Ghana with plans to
+                    expand further across Africa, we make clean, reliable solar energy more
+                    accessible for homes, businesses, schools, and communities.
+                  </p>
+                  <p className="text-sm leading-relaxed text-ink-secondary">
+                    We began by sourcing high-end, reliable solar products from trusted global
+                    manufacturers—making it easier to access solar panels, batteries, power
+                    stations, lighting, cooling fans, and solar-powered 4G routers that combine
+                    quality, performance, and affordability. Over time, our long-term trajectory is
+                    built on evolving from a trusted retail provider into an active African clean
+                    energy manufacturer building renewable energy technology tailored specifically
+                    to the growing energy demands of African homes, businesses, and communities.
+                  </p>
+                </>
+              )}
               <div className="grid gap-4 pt-2 sm:grid-cols-3">
                 <div className="rounded-2xl bg-well p-5">
                   <ShieldCheck className="h-5 w-5 text-accent" />
                   <h3 className="mt-3 font-display text-base font-semibold text-ink">
-                    Quality Verified
+                    Our Mission
                   </h3>
                   <p className="mt-1 text-sm text-muted">
-                    Every solar fan, router, speaker, lantern, and power bank is bench-tested before dispatch.
+                    To provide affordable, dependable solar solutions that improve everyday life
+                    while supporting Africa&apos;s ongoing transition toward cleaner, more
+                    sustainable energy.
                   </p>
                 </div>
                 <div className="rounded-2xl bg-well p-5">
                   <Truck className="h-5 w-5 text-accent" />
                   <h3 className="mt-3 font-display text-base font-semibold text-ink">
-                    West Africa Delivery
+                    Our Vision
                   </h3>
                   <p className="mt-1 text-sm text-muted">
-                    Direct door-to-door fulfillment across Nigeria and Ghana via {settings.logisticsPartner}.
+                    An Africa where reliable electricity is no longer a luxury—serving Nigeria and
+                    Ghana today with {settings.logisticsPartner} and expanding further across the
+                    continent.
                   </p>
                 </div>
                 <div className="rounded-2xl bg-well p-5">
                   <Building2 className="h-5 w-5 text-accent" />
                   <h3 className="mt-3 font-display text-base font-semibold text-ink">
-                    Homes &amp; Teams
+                    Our Solutions
                   </h3>
                   <p className="mt-1 text-sm text-muted">
-                    Trusted by households, remote offices, schools, and field teams needing quiet backup power.
+                    End-to-end solar products and lighting tailored for residential estates,
+                    commercial developments, schools, hospitals, industrial sites, and everyday
+                    backup power.
                   </p>
                 </div>
               </div>
+              <p className="pt-2 text-xs leading-relaxed text-muted">
+                Every product we offer is selected with performance, durability, and lasting value
+                in mind—backed by clear product information, honest policies, and responsive human
+                support.
+              </p>
             </div>
           )}
 
@@ -557,37 +601,52 @@ export function InfoPagesView({
                 Delivery Policy
               </p>
               <h1 className="font-display text-3xl font-semibold text-ink">
-                Shipping &amp; Delivery
+                {settings.pageContents?.shipping?.headline?.trim() || 'Shipping & Delivery Policy'}
               </h1>
+              {settings.pageContents?.shipping?.body?.trim() ? (
+                <div className="whitespace-pre-line">{settings.pageContents.shipping.body}</div>
+              ) : (
+                <>
+                  <p>
+                    {settings.brandName} currently delivers to <strong className="text-ink">Nigeria and Ghana</strong>,
+                    with plans to expand further across Africa. Local last-mile fulfillment is
+                    coordinated through <strong className="text-ink">{settings.logisticsPartner}</strong>{' '}
+                    and trusted fulfillment partners.
+                  </p>
+                  <div className="grid gap-4 py-2 sm:grid-cols-2">
+                    <div className="rounded-2xl bg-well p-5">
+                      <h2 className="font-display text-base font-semibold text-ink">
+                        Estimated Delivery Window
+                      </h2>
+                      <ul className="mt-2 space-y-1.5 text-sm">
+                        <li>• Standard sourced orders: <strong>7–15 business days</strong></li>
+                        <li>• Exact timing depends on the product, supplier, and delivery region</li>
+                        <li>• Locally stocked metro items may dispatch faster via {settings.logisticsPartner}</li>
+                      </ul>
+                    </div>
+                    <div className="rounded-2xl bg-well p-5">
+                      <h2 className="font-display text-base font-semibold text-ink">
+                        Order Tracking &amp; Cancellations
+                      </h2>
+                      <ul className="mt-2 space-y-1.5 text-sm">
+                        <li>• Tracking information is provided whenever available from our partners</li>
+                        <li>• Orders may be cancelled <strong>only before</strong> they enter processing or shipping</li>
+                        <li>
+                          • Free Nigeria shipping on orders from{' '}
+                          {formatMoney(settings.freeShippingThresholdNgn, 'NGN', settings.ngnToGhsRate)}
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                  <p>
+                    <strong className="text-ink">Product availability changes:</strong> If an item
+                    becomes unavailable after purchase, we may offer a full refund or an alternative
+                    product of equal value (subject to your approval).
+                  </p>
+                </>
+              )}
               <p>
-                {settings.brandName} fulfills all orders across Nigeria and Ghana through{' '}
-                <strong className="text-ink">{settings.logisticsPartner}</strong>. Orders confirmed
-                before 12:00 PM WAT on business days are typically dispatched the same day.
-              </p>
-              <div className="grid gap-4 py-2 sm:grid-cols-2">
-                <div className="rounded-2xl bg-well p-5">
-                  <h2 className="font-display text-base font-semibold text-ink">Nigeria</h2>
-                  <ul className="mt-2 space-y-1.5 text-sm">
-                    <li>• Lagos &amp; Abuja metro: 1–3 business days</li>
-                    <li>• Other 35 states: 2–5 business days</li>
-                    <li>
-                      • Free shipping on orders from{' '}
-                      {formatMoney(settings.freeShippingThresholdNgn, 'NGN', settings.ngnToGhsRate)}
-                    </li>
-                  </ul>
-                </div>
-                <div className="rounded-2xl bg-well p-5">
-                  <h2 className="font-display text-base font-semibold text-ink">Ghana</h2>
-                  <ul className="mt-2 space-y-1.5 text-sm">
-                    <li>• Greater Accra &amp; Kumasi: 4–6 business days</li>
-                    <li>• Other regions: 5–8 business days</li>
-                    <li>• Please provide your GhanaPostGPS digital address for fast delivery</li>
-                  </ul>
-                </div>
-              </div>
-              <p>
-                Once your shipment leaves our warehouse, you will receive a GIG Logistics waybill
-                number. You can check status anytime on our{' '}
+                Monitor your shipment progress anytime on our{' '}
                 <button
                   type="button"
                   onClick={onGoTrack}
@@ -603,42 +662,73 @@ export function InfoPagesView({
           {page === 'returns' && (
             <div className="space-y-5 text-sm leading-relaxed text-ink-secondary">
               <p className="text-xs font-semibold uppercase tracking-widest text-accent">
-                Warranty &amp; Refunds
+                Refunds, Returns &amp; Warranty
               </p>
               <h1 className="font-display text-3xl font-semibold text-ink">
-                Returns &amp; 12-Month Warranty
+                {settings.pageContents?.returns?.headline?.trim() || 'Returns, Refunds & Warranty Policy'}
               </h1>
-              <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                7-Day Return Window
-              </h2>
+              {settings.pageContents?.returns?.body?.trim() ? (
+                <div className="whitespace-pre-line">{settings.pageContents.returns.body}</div>
+              ) : (
+                <>
+                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                    Change-of-Mind Returns
+                  </h2>
+                  <p>
+                    Because items are sourced and fulfilled per order through trusted manufacturers
+                    and suppliers, <strong className="text-ink">change-of-mind returns are not accepted</strong>.
+                    Please review specifications and compatibility carefully before checkout—our
+                    support team is happy to help you choose before ordering.
+                  </p>
+                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                    Incorrect, Damaged, or Defective Items (14-Day Window)
+                  </h2>
+                  <p>
+                    If you receive an incorrect, damaged, or defective product, you must contact{' '}
+                    {settings.brandName} within <strong className="text-ink">14 days of delivery</strong>.
+                    Claims require your order number, <strong className="text-ink">clear photographs of the product</strong>,
+                    and a <strong className="text-ink">video showing the item&apos;s condition and packaging</strong>{' '}
+                    for investigation with our shipping and fulfillment partners.
+                  </p>
+                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                    Exclusions &amp; Supplier Review
+                  </h2>
+                  <p>
+                    Refunds and returns are not automatically granted. Items do not qualify if they
+                    have been used, or damaged after delivery due to misuse, improper installation,
+                    unauthorized modifications, or negligence. Certain requests require review and
+                    approval from our fulfillment partners.
+                  </p>
+                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                    Refund Processing Time &amp; Method
+                  </h2>
+                  <p>
+                    Approved refunds are processed strictly back to your <strong className="text-ink">original payment method</strong>{' '}
+                    (securely handled via Flutterwave) and typically take <strong className="text-ink">5 to 10 business days</strong>{' '}
+                    (or up to 14 business days depending on your bank or review context) to reflect.
+                  </p>
+                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                    Manufacturer Warranties &amp; Liability
+                  </h2>
+                  <p>
+                    Warranty coverage varies by product and manufacturer—whenever a product carries
+                    a warranty, its terms are stated directly on the individual product page.{' '}
+                    {settings.brandName} is not responsible for damage resulting from improper
+                    installation, incorrect usage, unauthorized modifications, failure to follow
+                    manufacturer instructions, or accidents after successful delivery.
+                  </p>
+                </>
+              )}
               <p>
-                Unused hardware in its original packaging and accessories may be returned within 7
-                days of delivery for a replacement or full refund. Return shipping is free if an item
-                arrived damaged or defective.
-              </p>
-              <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                12-Month Hardware Warranty
-              </h2>
-              <p>
-                All solar fans, outdoor 4G routers, wireless speakers, lanterns, and solar power
-                banks carry a 12-month limited hardware warranty covering manufacturing defects,
-                charging circuit faults, and abnormal battery degradation under normal household use.
-              </p>
-              <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                How to File a Claim
-              </h2>
-              <p>
-                Visit{' '}
+                To file a claim, visit{' '}
                 <button
                   type="button"
                   onClick={onGoTrack}
                   className="font-semibold text-accent underline cursor-pointer"
                 >
                   Track Order
-                </button>
-                , look up your order reference, and submit a return, damaged-item, or warranty
-                request—or message our support desk on WhatsApp. Refunds for approved claims are
-                processed back to your original payment method within 3–7 business days.
+                </button>{' '}
+                or contact <strong className="text-ink">{settings.supportEmail}</strong>.
               </p>
             </div>
           )}
@@ -646,76 +736,121 @@ export function InfoPagesView({
           {page === 'privacy' && (
             <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
               <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">Privacy Policy</h1>
-              <p>
-                {settings.brandName} collects only the information needed to fulfill orders, provide
-                warranty support, and—if you opt in—send product updates and solar guides.
-              </p>
-              <p>
-                Payment card and bank details are processed securely by Flutterwave and are never
-                stored on {settings.brandName} servers. Delivery contact details (name, phone,
-                address, LGA or GhanaPostGPS) are shared solely with {settings.logisticsPartner} to
-                complete your shipment.
-              </p>
-              <p>
-                You may request access, correction, or deletion of your customer account data at any
-                time by emailing{' '}
-                <a href={`mailto:${settings.supportEmail}`} className="font-semibold text-accent underline">
-                  {settings.supportEmail}
-                </a>
-                .
-              </p>
+              <h1 className="font-display text-3xl font-semibold text-ink">
+                {settings.pageContents?.privacy?.headline?.trim() || 'Privacy Policy'}
+              </h1>
+              {settings.pageContents?.privacy?.body?.trim() ? (
+                <div className="whitespace-pre-line">{settings.pageContents.privacy.body}</div>
+              ) : (
+                <>
+                  <p>
+                    {settings.brandName} (under Classynt Group, formerly {settings.formerBrandName})
+                    collects personal information solely as necessary to process orders, facilitate
+                    secure checkouts via Flutterwave, coordinate delivery with{' '}
+                    {settings.logisticsPartner} and fulfillment partners, and enhance customer support.
+                  </p>
+                  <p>
+                    Payment card and bank details are processed securely by Flutterwave and are never
+                    stored on {settings.brandName} servers. Delivery contact details (name, phone,
+                    address, LGA, or GhanaPostGPS) are shared only to complete your shipment.
+                  </p>
+                  <p>
+                    You may request access, correction, or deletion of your customer account data at
+                    any time by emailing{' '}
+                    <a href={`mailto:${settings.supportEmail}`} className="font-semibold text-accent underline">
+                      {settings.supportEmail}
+                    </a>
+                    .
+                  </p>
+                </>
+              )}
             </div>
           )}
 
           {page === 'terms' && (
             <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
               <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">Terms of Service</h1>
-              <p>
-                By placing an order on {settings.brandName}, you agree to provide accurate delivery
-                and contact details for Nigeria or Ghana fulfillment. All prices are shown in
-                Nigerian Naira (₦) or converted to Ghana Cedis (GH₵) at the store&apos;s published
-                checkout exchange rate.
-              </p>
-              <p>
-                Orders paid via Flutterwave or approved direct bank transfer are confirmed once
-                payment clears. We reserve the right to cancel and fully refund any order if stock
-                becomes unavailable or a pricing error occurs.
-              </p>
+              <h1 className="font-display text-3xl font-semibold text-ink">
+                {settings.pageContents?.terms?.headline?.trim() || 'Terms & Conditions'}
+              </h1>
+              {settings.pageContents?.terms?.body?.trim() ? (
+                <div className="whitespace-pre-line">{settings.pageContents.terms.body}</div>
+              ) : (
+                <>
+                  <p>
+                    {settings.brandName} (operated under Classynt Group, formerly{' '}
+                    {settings.formerBrandName}) operates as an online solar technology retailer
+                    sourcing products from trusted global manufacturers and suppliers. By placing an
+                    order, you agree to provide accurate delivery and contact details for Nigeria or
+                    Ghana fulfillment.
+                  </p>
+                  <p>
+                    <strong className="text-ink">Pricing &amp; Errors:</strong> All prices are shown
+                    in Nigerian Naira (₦) or converted to Ghana Cedis (GH₵) at checkout and are
+                    subject to change without notice. In the event of a pricing or description
+                    error, we reserve the right to cancel affected orders and issue full refunds.
+                  </p>
+                  <p>
+                    <strong className="text-ink">Fraud Prevention:</strong> We reserve the right to
+                    delay, investigate, or cancel suspicious or unauthorized orders and may request
+                    extra verification details before dispatch.
+                  </p>
+                </>
+              )}
             </div>
           )}
 
           {page === 'cookies' && (
             <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
               <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">Cookie Policy</h1>
-              <p>
-                We use essential browser storage to keep items in your shopping bag, remember your
-                preferred currency (NGN or GHS), and store your light/dark display theme.
-              </p>
-              <p>
-                Optional analytics cookies (such as Google Analytics 4 or Meta Pixel, when enabled)
-                only load after you choose Accept on our cookie banner. You can decline optional
-                cookies without affecting checkout or account features.
-              </p>
+              <h1 className="font-display text-3xl font-semibold text-ink">
+                {settings.pageContents?.cookies?.headline?.trim() || 'Cookie Policy'}
+              </h1>
+              {settings.pageContents?.cookies?.body?.trim() ? (
+                <div className="whitespace-pre-line">{settings.pageContents.cookies.body}</div>
+              ) : (
+                <>
+                  <p>
+                    {settings.brandName} uses <strong className="text-ink">essential cookies</strong>{' '}
+                    and browser storage to keep items in your shopping bag, enable secure customer
+                    login and checkout, remember your preferred currency (NGN or GHS), and save your
+                    light/dark display preference.
+                  </p>
+                  <p>
+                    Optional <strong className="text-ink">performance, analytics, and marketing cookies</strong>{' '}
+                    (such as Google Analytics 4 or Meta Pixel, when enabled) help measure traffic
+                    and improve browsing experience. They only load after you choose Accept on our
+                    cookie banner, and you can manage or block non-essential cookies anytime in your
+                    browser settings.
+                  </p>
+                </>
+              )}
             </div>
           )}
 
           {page === 'disclaimer' && (
             <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
               <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">Product Disclaimer</h1>
-              <p>
-                Solar charging times, battery runtime, and 4G wireless range vary with local
-                sunlight intensity, weather conditions, fan speed, network carrier coverage, and
-                physical obstructions. Listed specifications represent typical performance under
-                standard outdoor testing conditions.
-              </p>
-              <p>
-                Always follow the enclosed manual and keep indoor-rated fans, speakers, and power
-                banks away from direct rain or standing water.
-              </p>
+              <h1 className="font-display text-3xl font-semibold text-ink">
+                {settings.pageContents?.disclaimer?.headline?.trim() || 'Product Disclaimer'}
+              </h1>
+              {settings.pageContents?.disclaimer?.body?.trim() ? (
+                <div className="whitespace-pre-line">{settings.pageContents.disclaimer.body}</div>
+              ) : (
+                <>
+                  <p>
+                    Solar charging times, battery runtime, and 4G wireless range vary with local
+                    sunlight intensity, weather conditions, fan speed, network carrier coverage, and
+                    physical obstructions. Listed specifications represent typical performance under
+                    standard outdoor testing conditions.
+                  </p>
+                  <p>
+                    Always follow the enclosed manufacturer manual. {settings.brandName} is not
+                    liable for improper installation, unauthorized modifications, or keeping
+                    indoor-rated hardware exposed to direct rain or standing water.
+                  </p>
+                </>
+              )}
             </div>
           )}
         </div>
