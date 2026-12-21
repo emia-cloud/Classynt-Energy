@@ -35,6 +35,7 @@ interface ShopViewProps {
   onOpenProduct: (slug: string) => void;
   onQuickAdd: (product: Product) => void;
   onGoCalculator: () => void;
+  onGoHome?: () => void;
 }
 
 type SortKey = 'featured' | 'price_asc' | 'price_desc' | 'newest' | 'name_asc';
@@ -65,6 +66,7 @@ export function ShopView({
   onOpenProduct,
   onQuickAdd,
   onGoCalculator,
+  onGoHome,
 }: ShopViewProps) {
   const [category, setCategory] = useState<'all' | ProductCategory>(initialCategory);
   const [search, setSearch] = useState('');
@@ -291,6 +293,21 @@ export function ShopView({
       {/* Page Banner */}
       <div className="flex flex-col gap-4 border-b border-line pb-8 md:flex-row md:items-end md:justify-between">
         <div>
+          {onGoHome && (
+            <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1.5 text-xs text-muted">
+              <button
+                type="button"
+                onClick={onGoHome}
+                className="transition-colors hover:text-ink cursor-pointer"
+              >
+                Home
+              </button>
+              <span aria-hidden="true">/</span>
+              <span className="text-ink-secondary">
+                {category === 'all' ? 'Shop' : CATEGORY_LABELS[category]}
+              </span>
+            </nav>
+          )}
           <p className="text-xs font-semibold uppercase tracking-widest text-accent">
             {settings.brandName} Catalog
           </p>

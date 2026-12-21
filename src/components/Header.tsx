@@ -85,6 +85,13 @@ export function Header({
           >
             <button
               type="button"
+              onClick={() => run(onGoHome)}
+              className="whitespace-nowrap shrink-0 cursor-pointer border-b border-transparent py-1 transition-colors hover:border-ink hover:text-ink"
+            >
+              Home
+            </button>
+            <button
+              type="button"
               onClick={() => run(() => onSelectCategory('all'))}
               className="whitespace-nowrap shrink-0 cursor-pointer border-b border-transparent py-1 transition-colors hover:border-ink hover:text-ink"
             >

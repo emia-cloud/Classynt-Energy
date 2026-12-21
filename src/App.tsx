@@ -530,6 +530,10 @@ export default function App() {
             onOpenProduct={openProduct}
             onQuickAdd={(product) => handleAddToBag(product, 1)}
             onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
+            onGoHome={() => {
+              setSelectedCategory('all');
+              navigate({ view: 'home' }, '/');
+            }}
           />
         ) : route.view === 'calculator' ? (
           <SolarCalculatorView
