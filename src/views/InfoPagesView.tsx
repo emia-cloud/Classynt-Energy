@@ -1,0 +1,725 @@
+import { useState, type FormEvent } from 'react';
+import {
+  ArrowLeft,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  Mail,
+  MapPin,
+  MessageCircle,
+  ShieldCheck,
+  Truck,
+} from 'lucide-react';
+import type { FaqItem, InfoPageSlug, StoreSettings } from '../types';
+import { submitBulkQuote, submitSupportClaim } from '../lib/contentService';
+import { COUNTRY_DIAL_CODES } from '../data/regions';
+import { formatMoney } from '../lib/format';
+
+interface InfoPagesViewProps {
+  page: InfoPageSlug;
+  settings: StoreSettings;
+  faqs: FaqItem[];
+  onNavigateInfo: (page: InfoPageSlug) => void;
+  onGoHome: () => void;
+  onGoTrack: () => void;
+  onToast: (message: string) => void;
+}
+
+const INFO_NAV: Array<{ slug: InfoPageSlug; label: string }> = [
+  { slug: 'about', label: 'About Us' },
+  { slug: 'contact', label: 'Contact' },
+  { slug: 'quote', label: 'Bulk Quote' },
+  { slug: 'faq', label: 'FAQ' },
+  { slug: 'shipping', label: 'Shipping' },
+  { slug: 'returns', label: 'Returns & Warranty' },
+  { slug: 'privacy', label: 'Privacy Policy' },
+  { slug: 'terms', label: 'Terms of Service' },
+  { slug: 'cookies', label: 'Cookie Policy' },
+  { slug: 'disclaimer', label: 'Disclaimer' },
+];
+
+export function InfoPagesView({
+  page,
+  settings,
+  faqs,
+  onNavigateInfo,
+  onGoHome,
+  onGoTrack,
+  onToast,
+}: InfoPagesViewProps) {
+  const [openFaqId, setOpenFaqId] = useState<string | null>(faqs[0]?.id ?? null);
+
+  // Bulk quote form
+  const [qCompany, setQCompany] = useState('');
+  const [qName, setQName] = useState('');
+  const [qEmail, setQEmail] = useState('');
+  const [qCountry, setQCountry] = useState('NG');
+  const [qPhone, setQPhone] = useState('');
+  const [qItems, setQItems] = useState('');
+  const [qQty, setQQty] = useState('10–50 units');
+  const [qBudget, setQBudget] = useState('');
+  const [qBusy, setQBusy] = useState(false);
+  const [qDone, setQDone] = useState(false);
+  const [qError, setQError] = useState<string | null>(null);
+
+  // Contact / Support inquiry form
+  const [cName, setCName] = useState('');
+  const [cEmail, setCEmail] = useState('');
+  const [cOrderRef, setCOrderRef] = useState('');
+  const [cType, setCType] = useState<'warranty' | 'return' | 'damaged' | 'cancellation'>('warranty');
+  const [cMessage, setCMessage] = useState('');
+  const [cBusy, setCBusy] = useState(false);
+  const [cDone, setCDone] = useState(false);
+  const [cError, setCError] = useState<string | null>(null);
+
+  const waDigits = settings.whatsappNumber.replace(/[^\d]/g, '');
+
+  const handleQuoteSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setQError(null);
+    if (!qName.trim() || !qEmail.trim() || !qPhone.trim() || !qItems.trim()) {
+      setQError('Please fill in your name, email, phone, and required items.');
+      return;
+    }
+    setQBusy(true);
+    try {
+      const dial =
+        COUNTRY_DIAL_CODES.find((c) => c.isoCode === qCountry)?.dialCode ?? '+234';
+      const cleaned = qPhone.trim().replace(/^0+/, '');
+      const fullPhone = qPhone.trim().startsWith('+') ? qPhone.trim() : `${dial}${cleaned}`;
+      await submitBulkQuote({
+        companyName: qCompany,
+        contactName: qName,
+        email: qEmail,
+        phone: fullPhone,
+        countryCode: qCountry,
+        itemsNeeded: qItems,
+        estimatedQuantity: qQty,
+        budgetRange: qBudget,
+      });
+      setQDone(true);
+      onToast('Quote request received. Our team will contact you shortly.');
+    } catch (err) {
+      setQError(err instanceof Error ? err.message : 'Could not submit quote request.');
+    } finally {
+      setQBusy(false);
+    }
+  };
+
+  const handleContactSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setCError(null);
+    if (!cName.trim() || !cEmail.trim() || !cMessage.trim()) {
+      setCError('Please fill in your name, email, and message.');
+      return;
+    }
+    setCBusy(true);
+    try {
+      await submitSupportClaim({
+        orderRef: cOrderRef.trim() || 'INQUIRY',
+        customerName: cName,
+        customerEmail: cEmail,
+        claimType: cType,
+        description: cMessage,
+        photoUrl: '',
+      });
+      setCDone(true);
+      onToast('Message sent to our support desk.');
+    } catch (err) {
+      setCError(err instanceof Error ? err.message : 'Could not send message.');
+    } finally {
+      setCBusy(false);
+    }
+  };
+
+  const activeFaqs = faqs.filter((f) => f.active).sort((a, b) => a.sortOrder - b.sortOrder);
+  const faqCategories = Array.from(new Set(activeFaqs.map((f) => f.category)));
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 animate-fade-rise">
+      <button
+        type="button"
+        onClick={onGoHome}
+        className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-muted transition hover:text-ink cursor-pointer"
+      >
+        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+        Back to store
+      </button>
+
+      <div className="grid gap-10 lg:grid-cols-[220px_1fr]">
+        {/* Sidebar nav */}
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <div className="flex gap-1.5 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
+            {INFO_NAV.map((item) => (
+              <button
+                key={item.slug}
+                type="button"
+                onClick={() => onNavigateInfo(item.slug)}
+                className={`shrink-0 rounded-xl px-3.5 py-2 text-left text-sm transition cursor-pointer ${
+                  page === item.slug
+                    ? 'bg-ink font-medium text-canvas'
+                    : 'text-ink-secondary hover:bg-well hover:text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        {/* Page Content */}
+        <div className="min-w-0 rounded-3xl border border-line bg-surface p-6 sm:p-10">
+          {page === 'about' && (
+            <div className="space-y-6">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+                Our Story · Formerly {settings.formerBrandName}
+              </p>
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+                {settings.storyHeadline}
+              </h1>
+              <p className="text-base leading-relaxed text-ink-secondary">{settings.storyBody}</p>
+              <div className="grid gap-4 pt-2 sm:grid-cols-3">
+                <div className="rounded-2xl bg-well p-5">
+                  <ShieldCheck className="h-5 w-5 text-accent" />
+                  <h3 className="mt-3 font-display text-base font-semibold text-ink">
+                    Quality Verified
+                  </h3>
+                  <p className="mt-1 text-sm text-muted">
+                    Every solar fan, router, speaker, lantern, and power bank is bench-tested before dispatch.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-well p-5">
+                  <Truck className="h-5 w-5 text-accent" />
+                  <h3 className="mt-3 font-display text-base font-semibold text-ink">
+                    West Africa Delivery
+                  </h3>
+                  <p className="mt-1 text-sm text-muted">
+                    Direct door-to-door fulfillment across Nigeria and Ghana via {settings.logisticsPartner}.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-well p-5">
+                  <Building2 className="h-5 w-5 text-accent" />
+                  <h3 className="mt-3 font-display text-base font-semibold text-ink">
+                    Homes &amp; Teams
+                  </h3>
+                  <p className="mt-1 text-sm text-muted">
+                    Trusted by households, remote offices, schools, and field teams needing quiet backup power.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {page === 'contact' && (
+            <div className="space-y-8">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+                  Support Desk
+                </p>
+                <h1 className="mt-2 font-display text-3xl font-semibold text-ink">
+                  Contact {settings.brandName}
+                </h1>
+                <p className="mt-2 text-sm text-muted">
+                  Questions about sizing, orders, warranty coverage, or corporate supply? Reach us anytime.
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <a
+                  href={`mailto:${settings.supportEmail}`}
+                  className="rounded-2xl border border-line bg-well/60 p-4 transition hover:border-line-strong"
+                >
+                  <Mail className="h-5 w-5 text-accent" />
+                  <p className="mt-2 text-xs font-semibold text-ink">Email</p>
+                  <p className="mt-0.5 break-all text-xs text-muted">{settings.supportEmail}</p>
+                </a>
+                {waDigits && (
+                  <a
+                    href={`https://wa.me/${waDigits}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-2xl border border-line bg-well/60 p-4 transition hover:border-line-strong"
+                  >
+                    <MessageCircle className="h-5 w-5 text-accent" />
+                    <p className="mt-2 text-xs font-semibold text-ink">WhatsApp</p>
+                    <p className="mt-0.5 text-xs text-muted">{settings.whatsappNumber}</p>
+                  </a>
+                )}
+                <div className="rounded-2xl border border-line bg-well/60 p-4">
+                  <MapPin className="h-5 w-5 text-accent" />
+                  <p className="mt-2 text-xs font-semibold text-ink">Operations</p>
+                  <p className="mt-0.5 text-xs text-muted">{settings.businessAddress}</p>
+                </div>
+              </div>
+
+              {cDone ? (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+                  <h2 className="mt-2 font-display text-lg font-semibold text-ink">
+                    Message received
+                  </h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Our support desk will respond to <strong>{cEmail}</strong> within one business day.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCDone(false);
+                      setCMessage('');
+                    }}
+                    className="mt-4 min-h-[40px] rounded-full bg-ink px-5 text-xs font-medium text-canvas cursor-pointer"
+                  >
+                    Send another message
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleContactSubmit} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Full name *
+                      <input
+                        type="text"
+                        required
+                        value={cName}
+                        onChange={(e) => setCName(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Email address *
+                      <input
+                        type="email"
+                        required
+                        value={cEmail}
+                        onChange={(e) => setCEmail(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Order reference (optional)
+                      <input
+                        type="text"
+                        placeholder="CE-2026-..."
+                        value={cOrderRef}
+                        onChange={(e) => setCOrderRef(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Topic
+                      <select
+                        value={cType}
+                        onChange={(e) => setCType(e.target.value as typeof cType)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      >
+                        <option value="warranty">General / Warranty question</option>
+                        <option value="return">Return request</option>
+                        <option value="damaged">Damaged item report</option>
+                        <option value="cancellation">Order cancellation</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <label className="block text-xs font-medium text-ink-secondary">
+                    How can we help? *
+                    <textarea
+                      required
+                      rows={4}
+                      value={cMessage}
+                      onChange={(e) => setCMessage(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-line bg-canvas p-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                    />
+                  </label>
+
+                  {cError && (
+                    <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-600 dark:text-rose-400">
+                      {cError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={cBusy}
+                    className="min-h-[46px] rounded-full bg-ink px-7 text-sm font-medium text-canvas transition hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  >
+                    {cBusy ? 'Sending...' : 'Send message'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {page === 'quote' && (
+            <div className="space-y-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+                  Commercial &amp; Wholesale
+                </p>
+                <h1 className="mt-2 font-display text-3xl font-semibold text-ink">
+                  Request a Bulk Quote
+                </h1>
+                <p className="mt-2 text-sm text-muted">
+                  Outfitting an estate, school, clinic, hotel, or retail store in Nigeria or Ghana? Get volume pricing and dedicated GIG Logistics freight scheduling.
+                </p>
+              </div>
+
+              {qDone ? (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+                  <h2 className="mt-2 font-display text-xl font-semibold text-ink">
+                    Quote request submitted
+                  </h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Our commercial team will send a tailored pro-forma invoice to <strong>{qEmail}</strong> within 24 hours.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQDone(false);
+                      setQItems('');
+                    }}
+                    className="mt-4 min-h-[40px] rounded-full bg-ink px-5 text-xs font-medium text-canvas cursor-pointer"
+                  >
+                    Submit another request
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleQuoteSubmit} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Organization / Company
+                      <input
+                        type="text"
+                        placeholder="e.g. Horizon Estates Ltd"
+                        value={qCompany}
+                        onChange={(e) => setQCompany(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Contact person *
+                      <input
+                        type="text"
+                        required
+                        value={qName}
+                        onChange={(e) => setQName(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <label className="block text-xs font-medium text-ink-secondary sm:col-span-1">
+                      Email *
+                      <input
+                        type="email"
+                        required
+                        value={qEmail}
+                        onChange={(e) => setQEmail(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Country
+                      <select
+                        value={qCountry}
+                        onChange={(e) => setQCountry(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      >
+                        <option value="NG">Nigeria (+234)</option>
+                        <option value="GH">Ghana (+233)</option>
+                      </select>
+                    </label>
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Phone / WhatsApp *
+                      <input
+                        type="tel"
+                        required
+                        placeholder="803 123 4567"
+                        value={qPhone}
+                        onChange={(e) => setQPhone(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Estimated quantity
+                      <select
+                        value={qQty}
+                        onChange={(e) => setQQty(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      >
+                        <option value="5–10 units">5–10 units</option>
+                        <option value="10–50 units">10–50 units</option>
+                        <option value="50–100 units">50–100 units</option>
+                        <option value="100+ units">100+ units</option>
+                      </select>
+                    </label>
+                    <label className="block text-xs font-medium text-ink-secondary">
+                      Approximate budget (optional)
+                      <input
+                        type="text"
+                        placeholder="e.g. ₦3,000,000 or GH₵25,000"
+                        value={qBudget}
+                        onChange={(e) => setQBudget(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block text-xs font-medium text-ink-secondary">
+                    Products &amp; delivery location needed *
+                    <textarea
+                      required
+                      rows={4}
+                      placeholder="List items (e.g., 15x SolarBreeze 18&quot; Stand Fans, 10x SolarLink 4G Routers) and your delivery city/state."
+                      value={qItems}
+                      onChange={(e) => setQItems(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-line bg-canvas p-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                    />
+                  </label>
+
+                  {qError && (
+                    <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-600 dark:text-rose-400">
+                      {qError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={qBusy}
+                    className="min-h-[46px] rounded-full bg-ink px-7 text-sm font-medium text-canvas transition hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  >
+                    {qBusy ? 'Submitting...' : 'Request Bulk Quote'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {page === 'faq' && (
+            <div className="space-y-8">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+                  Help Center
+                </p>
+                <h1 className="mt-2 font-display text-3xl font-semibold text-ink">
+                  Frequently Asked Questions
+                </h1>
+              </div>
+
+              {faqCategories.map((cat) => (
+                <section key={cat} className="space-y-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    {cat}
+                  </h2>
+                  <div className="divide-y divide-line rounded-2xl border border-line">
+                    {activeFaqs
+                      .filter((f) => f.category === cat)
+                      .map((faq) => {
+                        const isOpen = openFaqId === faq.id;
+                        return (
+                          <div key={faq.id}>
+                            <button
+                              type="button"
+                              onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-ink transition hover:bg-well/50 cursor-pointer"
+                            >
+                              <span>{faq.question}</span>
+                              <ChevronDown
+                                className={`h-4 w-4 shrink-0 text-muted transition-transform ${
+                                  isOpen ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                            {isOpen && (
+                              <div className="px-5 pb-4 text-sm leading-relaxed text-ink-secondary">
+                                {faq.answer}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+
+          {page === 'shipping' && (
+            <div className="space-y-5 text-sm leading-relaxed text-ink-secondary">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+                Delivery Policy
+              </p>
+              <h1 className="font-display text-3xl font-semibold text-ink">
+                Shipping &amp; Delivery
+              </h1>
+              <p>
+                {settings.brandName} fulfills all orders across Nigeria and Ghana through{' '}
+                <strong className="text-ink">{settings.logisticsPartner}</strong>. Orders confirmed
+                before 12:00 PM WAT on business days are typically dispatched the same day.
+              </p>
+              <div className="grid gap-4 py-2 sm:grid-cols-2">
+                <div className="rounded-2xl bg-well p-5">
+                  <h2 className="font-display text-base font-semibold text-ink">Nigeria</h2>
+                  <ul className="mt-2 space-y-1.5 text-sm">
+                    <li>• Lagos &amp; Abuja metro: 1–3 business days</li>
+                    <li>• Other 35 states: 2–5 business days</li>
+                    <li>
+                      • Free shipping on orders from{' '}
+                      {formatMoney(settings.freeShippingThresholdNgn, 'NGN', settings.ngnToGhsRate)}
+                    </li>
+                  </ul>
+                </div>
+                <div className="rounded-2xl bg-well p-5">
+                  <h2 className="font-display text-base font-semibold text-ink">Ghana</h2>
+                  <ul className="mt-2 space-y-1.5 text-sm">
+                    <li>• Greater Accra &amp; Kumasi: 4–6 business days</li>
+                    <li>• Other regions: 5–8 business days</li>
+                    <li>• Please provide your GhanaPostGPS digital address for fast delivery</li>
+                  </ul>
+                </div>
+              </div>
+              <p>
+                Once your shipment leaves our warehouse, you will receive a GIG Logistics waybill
+                number. You can check status anytime on our{' '}
+                <button
+                  type="button"
+                  onClick={onGoTrack}
+                  className="font-semibold text-accent underline cursor-pointer"
+                >
+                  Track Order
+                </button>{' '}
+                page.
+              </p>
+            </div>
+          )}
+
+          {page === 'returns' && (
+            <div className="space-y-5 text-sm leading-relaxed text-ink-secondary">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+                Warranty &amp; Refunds
+              </p>
+              <h1 className="font-display text-3xl font-semibold text-ink">
+                Returns &amp; 12-Month Warranty
+              </h1>
+              <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                7-Day Return Window
+              </h2>
+              <p>
+                Unused hardware in its original packaging and accessories may be returned within 7
+                days of delivery for a replacement or full refund. Return shipping is free if an item
+                arrived damaged or defective.
+              </p>
+              <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                12-Month Hardware Warranty
+              </h2>
+              <p>
+                All solar fans, outdoor 4G routers, wireless speakers, lanterns, and solar power
+                banks carry a 12-month limited hardware warranty covering manufacturing defects,
+                charging circuit faults, and abnormal battery degradation under normal household use.
+              </p>
+              <h2 className="pt-2 font-display text-lg font-semibold text-ink">
+                How to File a Claim
+              </h2>
+              <p>
+                Visit{' '}
+                <button
+                  type="button"
+                  onClick={onGoTrack}
+                  className="font-semibold text-accent underline cursor-pointer"
+                >
+                  Track Order
+                </button>
+                , look up your order reference, and submit a return, damaged-item, or warranty
+                request—or message our support desk on WhatsApp. Refunds for approved claims are
+                processed back to your original payment method within 3–7 business days.
+              </p>
+            </div>
+          )}
+
+          {page === 'privacy' && (
+            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
+              <h1 className="font-display text-3xl font-semibold text-ink">Privacy Policy</h1>
+              <p>
+                {settings.brandName} collects only the information needed to fulfill orders, provide
+                warranty support, and—if you opt in—send product updates and solar guides.
+              </p>
+              <p>
+                Payment card and bank details are processed securely by Flutterwave and are never
+                stored on {settings.brandName} servers. Delivery contact details (name, phone,
+                address, LGA or GhanaPostGPS) are shared solely with {settings.logisticsPartner} to
+                complete your shipment.
+              </p>
+              <p>
+                You may request access, correction, or deletion of your customer account data at any
+                time by emailing{' '}
+                <a href={`mailto:${settings.supportEmail}`} className="font-semibold text-accent underline">
+                  {settings.supportEmail}
+                </a>
+                .
+              </p>
+            </div>
+          )}
+
+          {page === 'terms' && (
+            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
+              <h1 className="font-display text-3xl font-semibold text-ink">Terms of Service</h1>
+              <p>
+                By placing an order on {settings.brandName}, you agree to provide accurate delivery
+                and contact details for Nigeria or Ghana fulfillment. All prices are shown in
+                Nigerian Naira (₦) or converted to Ghana Cedis (GH₵) at the store&apos;s published
+                checkout exchange rate.
+              </p>
+              <p>
+                Orders paid via Flutterwave or approved direct bank transfer are confirmed once
+                payment clears. We reserve the right to cancel and fully refund any order if stock
+                becomes unavailable or a pricing error occurs.
+              </p>
+            </div>
+          )}
+
+          {page === 'cookies' && (
+            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
+              <h1 className="font-display text-3xl font-semibold text-ink">Cookie Policy</h1>
+              <p>
+                We use essential browser storage to keep items in your shopping bag, remember your
+                preferred currency (NGN or GHS), and store your light/dark display theme.
+              </p>
+              <p>
+                Optional analytics cookies (such as Google Analytics 4 or Meta Pixel, when enabled)
+                only load after you choose Accept on our cookie banner. You can decline optional
+                cookies without affecting checkout or account features.
+              </p>
+            </div>
+          )}
+
+          {page === 'disclaimer' && (
+            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
+              <h1 className="font-display text-3xl font-semibold text-ink">Product Disclaimer</h1>
+              <p>
+                Solar charging times, battery runtime, and 4G wireless range vary with local
+                sunlight intensity, weather conditions, fan speed, network carrier coverage, and
+                physical obstructions. Listed specifications represent typical performance under
+                standard outdoor testing conditions.
+              </p>
+              <p>
+                Always follow the enclosed manual and keep indoor-rated fans, speakers, and power
+                banks away from direct rain or standing water.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

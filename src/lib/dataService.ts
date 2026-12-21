@@ -1,15 +1,30 @@
 import {
   INITIAL_COUNTRIES,
+  INITIAL_FAQS,
+  INITIAL_GUIDES,
   INITIAL_ORDERS,
   INITIAL_PRODUCTS,
+  INITIAL_PROMOS,
+  INITIAL_REVIEWS,
   INITIAL_SETTINGS,
+  INITIAL_ZONE_RATES,
 } from '../data/seed';
 import type {
   CheckoutInput,
+  CurrencyCode,
   FulfillmentStatus,
+  HeroSlide,
   Order,
+  PaymentStatus,
   Product,
+  ProductReview,
+  ProductVariant,
+  PromoCode,
+  RefundStatus,
   ShippingCountry,
+  ShippingZoneRate,
+  SolarGuide,
+  FaqItem,
   StaffProfile,
   StoreSettings,
   TrackedOrderSummary,
@@ -17,14 +32,25 @@ import type {
 import { convertFromNgn, slugify } from './format';
 import { isSupabaseConfigured, supabase } from './supabase';
 
-const STORAGE_KEYS = {
-  products: 'classynt_energy_products_v1',
-  countries: 'classynt_energy_countries_v1',
-  orders: 'classynt_energy_orders_v1',
-  settings: 'classynt_energy_settings_v1',
+export const STORAGE_KEYS = {
+  products: 'classynt_energy_products_v2',
+  countries: 'classynt_energy_countries_v2',
+  zones: 'classynt_energy_zones_v1',
+  orders: 'classynt_energy_orders_v2',
+  settings: 'classynt_energy_settings_v2',
+  promos: 'classynt_energy_promos_v1',
+  reviews: 'classynt_energy_reviews_v1',
+  guides: 'classynt_energy_guides_v1',
+  faqs: 'classynt_energy_faqs_v1',
+  quotes: 'classynt_energy_quotes_v1',
+  claims: 'classynt_energy_claims_v1',
+  newsletter: 'classynt_energy_newsletter_v1',
+  audit: 'classynt_energy_audit_v1',
+  wishlist: 'classynt_energy_wishlist_v1',
+  customer: 'classynt_energy_preview_customer_v1',
 } as const;
 
-function readLocal<T>(key: string, fallback: T): T {
+export function readLocal<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
@@ -34,16 +60,30 @@ function readLocal<T>(key: string, fallback: T): T {
   }
 }
 
-function writeLocal<T>(key: string, value: T): void {
+export function writeLocal<T>(key: string, value: T): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore storage quota errors in restricted webviews
+    // ignore storage quota errors
   }
 }
 
 // Row mappers between Supabase snake_case and frontend camelCase
-function mapProductRow(row: Record<string, unknown>): Product {
+export function mapProductRow(row: Record<string, unknown>): Product {
+  const imageUrl = String(row.image_url ?? '');
+  const rawGallery = Array.isArray(row.gallery_urls)
+    ? (row.gallery_urls as string[]).filter(Boolean)
+    : [];
+  const rawVariants = Array.isArray(row.variants)
+    ? (row.variants as Array<Record<string, unknown>>).map((v) => ({
+        id: String(v.id ?? crypto.randomUUID()),
+        label: String(v.label ?? 'Standard'),
+        skuSuffix: String(v.skuSuffix ?? v.sku_suffix ?? ''),
+        priceDeltaNgn: Number(v.priceDeltaNgn ?? v.price_delta_ngn ?? 0),
+        stockQuantity: Number(v.stockQuantity ?? v.stock_quantity ?? 0),
+      }))
+    : [];
+
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -61,17 +101,21 @@ function mapProductRow(row: Record<string, unknown>): Product {
     stockQuantity: Number(row.stock_quantity ?? 0),
     featured: Boolean(row.featured),
     active: Boolean(row.active),
-    imageUrl: String(row.image_url ?? ''),
+    imageUrl,
+    galleryUrls: rawGallery.length > 0 ? rawGallery : imageUrl ? [imageUrl] : [],
+    variants: rawVariants,
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
 }
 
 function mapCountryRow(row: Record<string, unknown>): ShippingCountry {
+  const iso = String(row.iso_code);
   return {
-    isoCode: String(row.iso_code),
+    isoCode: iso,
     name: String(row.name),
-    currencyCode: (row.currency_code === 'GHS' ? 'GHS' : 'NGN') as ShippingCountry['currencyCode'],
+    currencyCode: (row.currency_code === 'GHS' ? 'GHS' : 'NGN') as CurrencyCode,
+    dialCode: String(row.dial_code ?? (iso === 'GH' ? '+233' : '+234')),
     regions: Array.isArray(row.regions) ? (row.regions as string[]) : [],
     baseFeeNgn: Number(row.base_fee_ngn ?? 0),
     estimatedDays: String(row.estimated_days ?? '2–5 business days'),
@@ -81,7 +125,20 @@ function mapCountryRow(row: Record<string, unknown>): ShippingCountry {
   };
 }
 
+function mapZoneRow(row: Record<string, unknown>): ShippingZoneRate {
+  return {
+    id: String(row.id),
+    countryCode: String(row.country_code),
+    stateRegion: String(row.state_region),
+    lgaDistrict: String(row.lga_district ?? ''),
+    feeNgn: Number(row.fee_ngn ?? 0),
+    estimatedDays: String(row.estimated_days ?? '2–4 business days'),
+    active: Boolean(row.active),
+  };
+}
+
 function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
+  const rawSlides = Array.isArray(row.hero_slides) ? (row.hero_slides as HeroSlide[]) : [];
   return {
     brandName: String(row.brand_name ?? INITIAL_SETTINGS.brandName),
     formerBrandName: String(row.former_brand_name ?? INITIAL_SETTINGS.formerBrandName),
@@ -105,6 +162,7 @@ function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
     heroHeadline: String(row.hero_headline ?? INITIAL_SETTINGS.heroHeadline),
     heroSubtitle: String(row.hero_subtitle ?? INITIAL_SETTINGS.heroSubtitle),
     heroCtaText: String(row.hero_cta_text ?? INITIAL_SETTINGS.heroCtaText),
+    heroSlides: rawSlides.length > 0 ? rawSlides : INITIAL_SETTINGS.heroSlides,
     storyImageUrl:
       typeof row.story_image_url === 'string' && row.story_image_url.trim()
         ? row.story_image_url
@@ -117,39 +175,72 @@ function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
       typeof row.accent_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(row.accent_color)
         ? row.accent_color
         : INITIAL_SETTINGS.accentColor,
+    socialFacebook: String(row.social_facebook ?? INITIAL_SETTINGS.socialFacebook),
+    socialInstagram: String(row.social_instagram ?? INITIAL_SETTINGS.socialInstagram),
+    socialYoutube: String(row.social_youtube ?? INITIAL_SETTINGS.socialYoutube),
+    metaPixelId: String(row.meta_pixel_id ?? ''),
+    ga4MeasurementId: String(row.ga4_measurement_id ?? ''),
+    cookieBannerEnabled:
+      row.cookie_banner_enabled === undefined ? true : Boolean(row.cookie_banner_enabled),
+    bankTransferEnabled: Boolean(row.bank_transfer_enabled ?? false),
+    bankName: String(row.bank_name ?? INITIAL_SETTINGS.bankName),
+    bankAccountName: String(row.bank_account_name ?? INITIAL_SETTINGS.bankAccountName),
+    bankAccountNumber: String(row.bank_account_number ?? ''),
+    bankInstructions: String(row.bank_instructions ?? INITIAL_SETTINGS.bankInstructions),
+    businessAddress: String(row.business_address ?? INITIAL_SETTINGS.businessAddress),
+    taxIdLabel: String(row.tax_id_label ?? ''),
+    vatPercent: Number(row.vat_percent ?? 0),
   };
 }
 
-function mapOrderRow(row: Record<string, unknown>): Order {
+export function mapOrderRow(row: Record<string, unknown>): Order {
   const rawItems = Array.isArray(row.order_items)
     ? (row.order_items as Array<Record<string, unknown>>)
     : [];
   return {
     id: String(row.id),
     orderRef: String(row.order_ref),
+    customerId: row.customer_id ? String(row.customer_id) : null,
     customerName: String(row.customer_name),
     customerEmail: String(row.customer_email),
     customerPhone: String(row.customer_phone),
+    recipientName: row.recipient_name ? String(row.recipient_name) : null,
     countryCode: String(row.country_code),
     stateRegion: String(row.state_region),
+    lgaDistrict: row.lga_district ? String(row.lga_district) : null,
+    digitalAddress: row.digital_address ? String(row.digital_address) : null,
+    postalCode: row.postal_code ? String(row.postal_code) : null,
     deliveryAddress: String(row.delivery_address),
-    currencyPaid: (row.currency_paid === 'GHS' ? 'GHS' : 'NGN') as Order['currencyPaid'],
+    landmark: row.landmark ? String(row.landmark) : null,
+    deliveryNotes: row.delivery_notes ? String(row.delivery_notes) : null,
+    currencyPaid: (row.currency_paid === 'GHS' ? 'GHS' : 'NGN') as CurrencyCode,
     exchangeRateUsed: Number(row.exchange_rate_used ?? 1),
     subtotalNgn: Number(row.subtotal_ngn ?? 0),
+    discountCode: row.discount_code ? String(row.discount_code) : null,
+    discountNgn: Number(row.discount_ngn ?? 0),
     shippingFeeNgn: Number(row.shipping_fee_ngn ?? 0),
+    taxNgn: Number(row.tax_ngn ?? 0),
     totalNgn: Number(row.total_ngn ?? 0),
     totalCharged: Number(row.total_charged ?? 0),
-    paymentStatus: row.payment_status as Order['paymentStatus'],
-    fulfillmentStatus: row.fulfillment_status as Order['fulfillmentStatus'],
+    paymentMethod: (row.payment_method === 'bank_transfer' ? 'bank_transfer' : 'flutterwave'),
+    paymentStatus: (row.payment_status ?? 'pending') as PaymentStatus,
+    fulfillmentStatus: (row.fulfillment_status ?? 'awaiting_payment') as FulfillmentStatus,
+    refundStatus: (row.refund_status ?? 'none') as RefundStatus,
+    refundAmountNgn: Number(row.refund_amount_ngn ?? 0),
+    refundReason: row.refund_reason ? String(row.refund_reason) : null,
+    refundedAt: row.refunded_at ? String(row.refunded_at) : null,
     flwTxRef: row.flw_tx_ref ? String(row.flw_tx_ref) : null,
     flwTransactionId: row.flw_transaction_id ? String(row.flw_transaction_id) : null,
     carrierName: String(row.carrier_name ?? 'GIG Logistics'),
     trackingNumber: row.tracking_number ? String(row.tracking_number) : null,
     staffNotes: row.staff_notes ? String(row.staff_notes) : null,
+    stockDeducted: Boolean(row.stock_deducted ?? false),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     items: rawItems.map((it) => ({
       productId: it.product_id ? String(it.product_id) : null,
+      variantId: it.variant_id ? String(it.variant_id) : null,
+      variantLabel: it.variant_label ? String(it.variant_label) : null,
       productTitle: String(it.product_title),
       productSku: String(it.product_sku),
       imageUrl: String(it.image_url ?? ''),
@@ -163,7 +254,11 @@ function mapOrderRow(row: Record<string, unknown>): Order {
 export interface BootstrapData {
   products: Product[];
   countries: ShippingCountry[];
+  zones: ShippingZoneRate[];
   settings: StoreSettings;
+  guides: SolarGuide[];
+  faqs: FaqItem[];
+  reviews: ProductReview[];
 }
 
 export async function fetchStorefrontData(): Promise<BootstrapData> {
@@ -171,25 +266,120 @@ export async function fetchStorefrontData(): Promise<BootstrapData> {
     const [prodRes, countryRes, settingsRes] = await Promise.all([
       supabase.from('products').select('*').order('created_at', { ascending: false }),
       supabase.from('shipping_countries').select('*').order('sort_order', { ascending: true }),
-      supabase.from('store_settings').select('*').eq('id', 1).single(),
+      supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
     ]);
 
     if (prodRes.error) throw prodRes.error;
     if (countryRes.error) throw countryRes.error;
-    if (settingsRes.error) throw settingsRes.error;
+
+    // Fetch optional new tables gracefully so older live DBs still render cleanly before migration
+    const [zonesRes, guidesRes, faqsRes, reviewsRes] = await Promise.all([
+      supabase.from('shipping_zone_rates').select('*').eq('active', true),
+      supabase.from('solar_guides').select('*').order('created_at', { ascending: false }),
+      supabase.from('faqs').select('*').order('sort_order', { ascending: true }),
+      supabase.from('product_reviews').select('*').order('created_at', { ascending: false }),
+    ]);
 
     return {
       products: (prodRes.data ?? []).map((r) => mapProductRow(r as Record<string, unknown>)),
       countries: (countryRes.data ?? []).map((r) => mapCountryRow(r as Record<string, unknown>)),
-      settings: mapSettingsRow(settingsRes.data as Record<string, unknown>),
+      zones:
+        !zonesRes.error && zonesRes.data
+          ? zonesRes.data.map((r) => mapZoneRow(r as Record<string, unknown>))
+          : INITIAL_ZONE_RATES,
+      settings: settingsRes.data
+        ? mapSettingsRow(settingsRes.data as Record<string, unknown>)
+        : INITIAL_SETTINGS,
+      guides:
+        !guidesRes.error && guidesRes.data && guidesRes.data.length > 0
+          ? guidesRes.data.map((r) => ({
+              id: String(r.id),
+              slug: String(r.slug),
+              tag: String(r.tag ?? 'Solar Guide'),
+              title: String(r.title),
+              excerpt: String(r.excerpt ?? ''),
+              content: String(r.content ?? ''),
+              coverImageUrl: String(r.cover_image_url ?? ''),
+              readTimeMinutes: Number(r.read_time_minutes ?? 4),
+              published: Boolean(r.published),
+              createdAt: String(r.created_at),
+            }))
+          : INITIAL_GUIDES,
+      faqs:
+        !faqsRes.error && faqsRes.data && faqsRes.data.length > 0
+          ? faqsRes.data.map((r) => ({
+              id: String(r.id),
+              category: String(r.category ?? 'General'),
+              question: String(r.question),
+              answer: String(r.answer),
+              sortOrder: Number(r.sort_order ?? 1),
+              active: Boolean(r.active),
+            }))
+          : INITIAL_FAQS,
+      reviews:
+        !reviewsRes.error && reviewsRes.data
+          ? reviewsRes.data.map((r) => ({
+              id: String(r.id),
+              productId: String(r.product_id),
+              authorName: String(r.author_name),
+              authorEmail: String(r.author_email),
+              rating: Number(r.rating),
+              title: String(r.title ?? ''),
+              body: String(r.body),
+              verifiedPurchase: Boolean(r.verified_purchase),
+              approved: Boolean(r.approved),
+              createdAt: String(r.created_at),
+            }))
+          : [],
     };
   }
 
   return {
     products: readLocal<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS),
     countries: readLocal<ShippingCountry[]>(STORAGE_KEYS.countries, INITIAL_COUNTRIES),
+    zones: readLocal<ShippingZoneRate[]>(STORAGE_KEYS.zones, INITIAL_ZONE_RATES),
     settings: readLocal<StoreSettings>(STORAGE_KEYS.settings, INITIAL_SETTINGS),
+    guides: readLocal<SolarGuide[]>(STORAGE_KEYS.guides, INITIAL_GUIDES),
+    faqs: readLocal<FaqItem[]>(STORAGE_KEYS.faqs, INITIAL_FAQS),
+    reviews: readLocal<ProductReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS),
   };
+}
+
+export function resolveShippingFeeNgn(
+  country: ShippingCountry | undefined,
+  zones: ShippingZoneRate[],
+  stateRegion: string,
+  lgaDistrict: string,
+  discountedSubtotalNgn: number,
+  freeThresholdNgn: number,
+): { feeNgn: number; estimatedDays: string; isFree: boolean } {
+  if (!country) return { feeNgn: 0, estimatedDays: '2–5 business days', isFree: true };
+  if (country.isoCode === 'NG' && freeThresholdNgn > 0 && discountedSubtotalNgn >= freeThresholdNgn) {
+    return { feeNgn: 0, estimatedDays: country.estimatedDays, isFree: true };
+  }
+
+  const activeZones = zones.filter((z) => z.active && z.countryCode === country.isoCode);
+  const lgaMatch = activeZones.find(
+    (z) =>
+      z.stateRegion.toLowerCase() === stateRegion.trim().toLowerCase() &&
+      z.lgaDistrict.trim() !== '' &&
+      lgaDistrict.trim() !== '' &&
+      z.lgaDistrict.toLowerCase() === lgaDistrict.trim().toLowerCase(),
+  );
+  if (lgaMatch) {
+    return { feeNgn: lgaMatch.feeNgn, estimatedDays: lgaMatch.estimatedDays, isFree: false };
+  }
+
+  const stateMatch = activeZones.find(
+    (z) =>
+      z.stateRegion.toLowerCase() === stateRegion.trim().toLowerCase() &&
+      z.lgaDistrict.trim() === '',
+  );
+  if (stateMatch) {
+    return { feeNgn: stateMatch.feeNgn, estimatedDays: stateMatch.estimatedDays, isFree: false };
+  }
+
+  return { feeNgn: country.baseFeeNgn, estimatedDays: country.estimatedDays, isFree: false };
 }
 
 export async function fetchOrders(): Promise<Order[]> {
@@ -208,6 +398,14 @@ export async function saveProduct(
   productInput: Omit<Product, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
 ): Promise<Product> {
   const cleanSlug = productInput.slug.trim() ? slugify(productInput.slug) : slugify(productInput.title);
+  const galleryUrls =
+    productInput.galleryUrls && productInput.galleryUrls.length > 0
+      ? productInput.galleryUrls
+      : productInput.imageUrl.trim()
+        ? [productInput.imageUrl.trim()]
+        : [];
+  const mainImg = productInput.imageUrl.trim() || galleryUrls[0] || '';
+  const cleanVariants: ProductVariant[] = (productInput.variants ?? []).filter((v) => v.label.trim());
 
   if (isSupabaseConfigured && supabase) {
     const payload = {
@@ -226,7 +424,9 @@ export async function saveProduct(
       stock_quantity: Math.max(0, Math.floor(productInput.stockQuantity)),
       featured: productInput.featured,
       active: productInput.active,
-      image_url: productInput.imageUrl.trim(),
+      image_url: mainImg,
+      gallery_urls: galleryUrls,
+      variants: cleanVariants,
     };
 
     const query = productInput.id
@@ -247,11 +447,16 @@ export async function saveProduct(
       id: productInput.id,
       slug: cleanSlug,
       sku: productInput.sku.trim().toUpperCase(),
+      imageUrl: mainImg,
+      galleryUrls,
+      variants: cleanVariants,
       updatedAt: now,
       createdAt: list.find((p) => p.id === productInput.id)?.createdAt ?? now,
     };
-    const next = list.map((p) => (p.id === updated.id ? updated : p));
-    writeLocal(STORAGE_KEYS.products, next);
+    writeLocal(
+      STORAGE_KEYS.products,
+      list.map((p) => (p.id === updated.id ? updated : p)),
+    );
     return updated;
   }
 
@@ -260,6 +465,9 @@ export async function saveProduct(
     id: `prod-${crypto.randomUUID().slice(0, 8)}`,
     slug: cleanSlug,
     sku: productInput.sku.trim().toUpperCase(),
+    imageUrl: mainImg,
+    galleryUrls,
+    variants: cleanVariants,
     createdAt: now,
     updatedAt: now,
   };
@@ -306,22 +514,43 @@ export async function updateOrderFulfillment(
   orderId: string,
   updates: {
     fulfillmentStatus: FulfillmentStatus;
+    paymentStatus?: PaymentStatus;
     trackingNumber: string | null;
     staffNotes: string | null;
+    refundStatus?: RefundStatus;
+    refundAmountNgn?: number;
+    refundReason?: string | null;
+    restockItems?: boolean;
   },
 ): Promise<Order> {
   if (isSupabaseConfigured && supabase) {
+    const patch: Record<string, unknown> = {
+      fulfillment_status: updates.fulfillmentStatus,
+      tracking_number: updates.trackingNumber?.trim() || null,
+      staff_notes: updates.staffNotes?.trim() || null,
+    };
+    if (updates.paymentStatus) patch.payment_status = updates.paymentStatus;
+    if (updates.refundStatus) patch.refund_status = updates.refundStatus;
+    if (updates.refundAmountNgn !== undefined) patch.refund_amount_ngn = Math.max(0, updates.refundAmountNgn);
+    if (updates.refundReason !== undefined) patch.refund_reason = updates.refundReason?.trim() || null;
+    if (updates.refundStatus === 'refunded' || updates.refundStatus === 'partial') {
+      patch.refunded_at = new Date().toISOString();
+    }
+
     const { data, error } = await supabase
       .from('orders')
-      .update({
-        fulfillment_status: updates.fulfillmentStatus,
-        tracking_number: updates.trackingNumber?.trim() || null,
-        staff_notes: updates.staffNotes?.trim() || null,
-      })
+      .update(patch)
       .eq('id', orderId)
       .select('*, order_items(*)')
       .single();
     if (error) throw error;
+
+    if (updates.restockItems) {
+      await supabase.rpc('restock_order_items', { p_order_id: orderId });
+    }
+    if (updates.paymentStatus === 'paid') {
+      await supabase.rpc('decrement_order_stock', { p_order_id: orderId });
+    }
     return mapOrderRow(data as Record<string, unknown>);
   }
 
@@ -332,8 +561,18 @@ export async function updateOrderFulfillment(
     updatedOrder = {
       ...order,
       fulfillmentStatus: updates.fulfillmentStatus,
+      paymentStatus: updates.paymentStatus ?? order.paymentStatus,
       trackingNumber: updates.trackingNumber?.trim() || null,
       staffNotes: updates.staffNotes?.trim() || null,
+      refundStatus: updates.refundStatus ?? order.refundStatus,
+      refundAmountNgn:
+        updates.refundAmountNgn !== undefined ? Math.max(0, updates.refundAmountNgn) : order.refundAmountNgn,
+      refundReason:
+        updates.refundReason !== undefined ? updates.refundReason?.trim() || null : order.refundReason,
+      refundedAt:
+        updates.refundStatus === 'refunded' || updates.refundStatus === 'partial'
+          ? new Date().toISOString()
+          : order.refundedAt,
       updatedAt: new Date().toISOString(),
     };
     return updatedOrder;
@@ -349,6 +588,7 @@ export async function saveShippingCountry(country: ShippingCountry): Promise<Shi
     ...country,
     isoCode: cleanIso,
     name: country.name.trim(),
+    dialCode: country.dialCode.trim() || (cleanIso === 'GH' ? '+233' : '+234'),
     baseFeeNgn: Math.max(0, Math.round(country.baseFeeNgn)),
     estimatedDays: country.estimatedDays.trim() || '3–7 business days',
     carrierName: country.carrierName.trim() || 'GIG Logistics',
@@ -362,6 +602,7 @@ export async function saveShippingCountry(country: ShippingCountry): Promise<Shi
         iso_code: normalized.isoCode,
         name: normalized.name,
         currency_code: normalized.currencyCode,
+        dial_code: normalized.dialCode,
         regions: normalized.regions,
         base_fee_ngn: normalized.baseFeeNgn,
         estimated_days: normalized.estimatedDays,
@@ -384,6 +625,46 @@ export async function saveShippingCountry(country: ShippingCountry): Promise<Shi
   return normalized;
 }
 
+export async function saveShippingZoneRate(
+  zone: Omit<ShippingZoneRate, 'id'> & { id?: string },
+): Promise<ShippingZoneRate> {
+  if (isSupabaseConfigured && supabase) {
+    const payload = {
+      country_code: zone.countryCode.toUpperCase(),
+      state_region: zone.stateRegion.trim(),
+      lga_district: zone.lgaDistrict.trim(),
+      fee_ngn: Math.max(0, Math.round(zone.feeNgn)),
+      estimated_days: zone.estimatedDays.trim() || '2–4 business days',
+      active: zone.active,
+    };
+    const query = zone.id
+      ? supabase.from('shipping_zone_rates').update(payload).eq('id', zone.id).select().single()
+      : supabase.from('shipping_zone_rates').insert(payload).select().single();
+    const { data, error } = await query;
+    if (error) throw error;
+    return mapZoneRow(data as Record<string, unknown>);
+  }
+
+  const list = readLocal<ShippingZoneRate[]>(STORAGE_KEYS.zones, INITIAL_ZONE_RATES);
+  const created: ShippingZoneRate = { ...zone, id: zone.id ?? `zone-${crypto.randomUUID().slice(0, 6)}` };
+  const next = zone.id ? list.map((z) => (z.id === zone.id ? created : z)) : [created, ...list];
+  writeLocal(STORAGE_KEYS.zones, next);
+  return created;
+}
+
+export async function deleteShippingZoneRate(id: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('shipping_zone_rates').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  const list = readLocal<ShippingZoneRate[]>(STORAGE_KEYS.zones, INITIAL_ZONE_RATES);
+  writeLocal(
+    STORAGE_KEYS.zones,
+    list.filter((z) => z.id !== id),
+  );
+}
+
 export async function saveStoreSettings(settings: StoreSettings): Promise<StoreSettings> {
   const safeAccent = /^#[0-9a-fA-F]{6}$/.test(settings.accentColor)
     ? settings.accentColor
@@ -392,7 +673,8 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
       .from('store_settings')
-      .update({
+      .upsert({
+        id: 1,
         brand_name: settings.brandName.trim(),
         former_brand_name: settings.formerBrandName.trim(),
         announcement_text: settings.announcementText.trim(),
@@ -407,14 +689,28 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
         hero_headline: settings.heroHeadline.trim(),
         hero_subtitle: settings.heroSubtitle.trim(),
         hero_cta_text: settings.heroCtaText.trim(),
+        hero_slides: settings.heroSlides,
         story_image_url: settings.storyImageUrl.trim(),
         story_eyebrow: settings.storyEyebrow.trim(),
         story_headline: settings.storyHeadline.trim(),
         story_body: settings.storyBody.trim(),
         footer_tagline: settings.footerTagline.trim(),
         accent_color: safeAccent,
+        social_facebook: settings.socialFacebook.trim(),
+        social_instagram: settings.socialInstagram.trim(),
+        social_youtube: settings.socialYoutube.trim(),
+        meta_pixel_id: settings.metaPixelId.trim(),
+        ga4_measurement_id: settings.ga4MeasurementId.trim(),
+        cookie_banner_enabled: settings.cookieBannerEnabled,
+        bank_transfer_enabled: settings.bankTransferEnabled,
+        bank_name: settings.bankName.trim(),
+        bank_account_name: settings.bankAccountName.trim(),
+        bank_account_number: settings.bankAccountNumber.trim(),
+        bank_instructions: settings.bankInstructions.trim(),
+        business_address: settings.businessAddress.trim(),
+        tax_id_label: settings.taxIdLabel.trim(),
+        vat_percent: Math.max(0, Number(settings.vatPercent || 0)),
       })
-      .eq('id', 1)
       .select()
       .single();
     if (error) throw error;
@@ -426,12 +722,63 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
   return normalized;
 }
 
+export async function validatePromoCode(
+  code: string,
+  subtotalNgn: number,
+): Promise<{ valid: true; code: string; discountNgn: number; description: string } | { valid: false; error: string }> {
+  const clean = code.trim().toUpperCase();
+  if (!clean) return { valid: false, error: 'Enter a promo code.' };
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.rpc('validate_promo_code', {
+      p_code: clean,
+      p_subtotal_ngn: subtotalNgn,
+    });
+    if (error) return { valid: false, error: 'Could not verify promo code right now.' };
+    if (data?.valid) {
+      return {
+        valid: true,
+        code: String(data.code),
+        discountNgn: Number(data.discount_ngn ?? 0),
+        description: String(data.description ?? 'Discount applied'),
+      };
+    }
+    return { valid: false, error: String(data?.error ?? 'Invalid promo code.') };
+  }
+
+  const promos = readLocal<PromoCode[]>(STORAGE_KEYS.promos, INITIAL_PROMOS);
+  const match = promos.find((p) => p.code.toUpperCase() === clean && p.active);
+  if (!match) return { valid: false, error: 'Promo code not found.' };
+  if (match.expiresAt && match.expiresAt < new Date().toISOString().slice(0, 10)) {
+    return { valid: false, error: 'This promo code has expired.' };
+  }
+  if (match.maxUses !== null && match.usesCount >= match.maxUses) {
+    return { valid: false, error: 'This promo code has reached its usage limit.' };
+  }
+  if (subtotalNgn < match.minOrderNgn) {
+    return {
+      valid: false,
+      error: `Minimum order of ₦${match.minOrderNgn.toLocaleString('en-NG')} required.`,
+    };
+  }
+  const discountNgn =
+    match.discountType === 'percent'
+      ? Math.min(subtotalNgn, Math.round(subtotalNgn * (match.discountValue / 100)))
+      : Math.min(subtotalNgn, match.discountValue);
+  return { valid: true, code: match.code, discountNgn, description: match.description };
+}
+
 export async function submitCheckout(
   input: CheckoutInput,
   products: Product[],
   countries: ShippingCountry[],
+  zones: ShippingZoneRate[],
   settings: StoreSettings,
-): Promise<{ mode: 'live'; paymentLink: string; orderRef: string } | { mode: 'preview'; order: Order }> {
+): Promise<
+  | { mode: 'live'; paymentLink: string; orderRef: string }
+  | { mode: 'bank_transfer'; orderRef: string; totalCharged: number; currency: CurrencyCode }
+  | { mode: 'preview'; order: Order }
+> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase.functions.invoke('create-flutterwave-checkout', {
       body: input,
@@ -447,13 +794,21 @@ export async function submitCheckout(
         } catch {
           try {
             const text = await ctx.text();
-            if (text) detailedMessage = text.slice(0, 220);
+            if (text) detailedMessage = text.slice(0, 240);
           } catch {
-            // Keep default message
+            // keep default
           }
         }
       }
       throw new Error(detailedMessage);
+    }
+    if (data?.mode === 'bank_transfer' && data?.orderRef) {
+      return {
+        mode: 'bank_transfer',
+        orderRef: String(data.orderRef),
+        totalCharged: Number(data.amount ?? 0),
+        currency: (data.currency === 'GHS' ? 'GHS' : 'NGN') as CurrencyCode,
+      };
     }
     if (!data?.paymentLink || !data?.orderRef) {
       throw new Error(data?.error ?? 'Could not initialize Flutterwave payment.');
@@ -461,7 +816,7 @@ export async function submitCheckout(
     return { mode: 'live', paymentLink: String(data.paymentLink), orderRef: String(data.orderRef) };
   }
 
-  // Preview mode: create a realistic local order record so checkout & tracking work immediately
+  // Preview mode checkout
   const country = countries.find((c) => c.isoCode === input.countryCode && c.active);
   if (!country) throw new Error('Please choose an active delivery country.');
 
@@ -469,55 +824,107 @@ export async function submitCheckout(
   const orderItems = input.items.map((item) => {
     const product = products.find((p) => p.id === item.productId && p.active);
     if (!product) throw new Error('One of the items in your bag is no longer available.');
-    const lineTotal = product.priceNgn * item.quantity;
+    const variant = item.variantId
+      ? product.variants.find((v) => v.id === item.variantId)
+      : undefined;
+    const unitPriceNgn = Math.max(0, product.priceNgn + (variant?.priceDeltaNgn ?? 0));
+    const lineTotal = unitPriceNgn * item.quantity;
     subtotalNgn += lineTotal;
     return {
       productId: product.id,
+      variantId: variant?.id ?? null,
+      variantLabel: variant?.label ?? null,
       productTitle: product.title,
-      productSku: product.sku,
+      productSku: variant?.skuSuffix ? `${product.sku}-${variant.skuSuffix}` : product.sku,
       imageUrl: product.imageUrl,
-      unitPriceNgn: product.priceNgn,
+      unitPriceNgn,
       quantity: item.quantity,
       lineTotalNgn: lineTotal,
     };
   });
 
-  const qualifiesFreeShipping =
-    country.isoCode === 'NG' &&
-    settings.freeShippingThresholdNgn > 0 &&
-    subtotalNgn >= settings.freeShippingThresholdNgn;
-  const shippingFeeNgn = qualifiesFreeShipping ? 0 : country.baseFeeNgn;
-  const totalNgn = subtotalNgn + shippingFeeNgn;
+  let discountCode: string | null = null;
+  let discountNgn = 0;
+  if (input.promoCode?.trim()) {
+    const promoRes = await validatePromoCode(input.promoCode, subtotalNgn);
+    if (promoRes.valid) {
+      discountCode = promoRes.code;
+      discountNgn = promoRes.discountNgn;
+    } else {
+      throw new Error(promoRes.error);
+    }
+  }
+
+  const discountedSubtotal = Math.max(0, subtotalNgn - discountNgn);
+  const { feeNgn: shippingFeeNgn } = resolveShippingFeeNgn(
+    country,
+    zones,
+    input.stateRegion,
+    input.lgaDistrict ?? '',
+    discountedSubtotal,
+    settings.freeShippingThresholdNgn,
+  );
+  const taxNgn = settings.vatPercent > 0 ? Math.round(discountedSubtotal * (settings.vatPercent / 100)) : 0;
+  const totalNgn = discountedSubtotal + shippingFeeNgn + taxNgn;
   const totalCharged = convertFromNgn(totalNgn, input.currency, settings.ngnToGhsRate);
   const now = new Date().toISOString();
   const orderRef = `CE-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 
+  const isTransfer = input.paymentMethod === 'bank_transfer';
   const createdOrder: Order = {
     id: `ord-${crypto.randomUUID().slice(0, 8)}`,
     orderRef,
+    customerId: input.customerId ?? null,
     customerName: input.customerName.trim(),
     customerEmail: input.customerEmail.trim().toLowerCase(),
     customerPhone: input.customerPhone.trim(),
+    recipientName: input.recipientName?.trim() || null,
     countryCode: country.isoCode,
     stateRegion: input.stateRegion.trim(),
+    lgaDistrict: input.lgaDistrict?.trim() || null,
+    digitalAddress: input.digitalAddress?.trim().toUpperCase() || null,
+    postalCode: input.postalCode?.trim() || null,
     deliveryAddress: input.deliveryAddress.trim(),
+    landmark: input.landmark?.trim() || null,
+    deliveryNotes: input.deliveryNotes?.trim() || null,
     currencyPaid: input.currency,
     exchangeRateUsed: input.currency === 'GHS' ? settings.ngnToGhsRate : 1,
     subtotalNgn,
+    discountCode,
+    discountNgn,
     shippingFeeNgn,
+    taxNgn,
     totalNgn,
     totalCharged,
-    paymentStatus: 'paid',
-    fulfillmentStatus: 'processing',
+    paymentMethod: input.paymentMethod,
+    paymentStatus: isTransfer ? 'pending' : 'paid',
+    fulfillmentStatus: isTransfer ? 'awaiting_payment' : 'processing',
+    refundStatus: 'none',
+    refundAmountNgn: 0,
     flwTxRef: `PREVIEW-${orderRef}`,
     flwTransactionId: null,
     carrierName: country.carrierName,
     trackingNumber: null,
-    staffNotes: 'Created in preview checkout mode.',
+    staffNotes: isTransfer
+      ? 'Awaiting manual bank transfer confirmation (preview).'
+      : 'Created in preview checkout mode.',
+    stockDeducted: !isTransfer,
     createdAt: now,
     updatedAt: now,
     items: orderItems,
   };
+
+  // Auto-deduct stock in preview mode when paid
+  if (!isTransfer) {
+    const curProducts = readLocal<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS);
+    const updatedProducts = curProducts.map((p) => {
+      const orderedQty = orderItems
+        .filter((oi) => oi.productId === p.id)
+        .reduce((acc, oi) => acc + oi.quantity, 0);
+      return orderedQty > 0 ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - orderedQty) } : p;
+    });
+    writeLocal(STORAGE_KEYS.products, updatedProducts);
+  }
 
   const existing = readLocal<Order[]>(STORAGE_KEYS.orders, INITIAL_ORDERS);
   writeLocal(STORAGE_KEYS.orders, [createdOrder, ...existing]);
@@ -540,19 +947,29 @@ export async function trackOrder(
       orderRef: String(row.order_ref),
       countryCode: String(row.country_code),
       stateRegion: String(row.state_region),
-      currencyPaid: (row.currency_paid === 'GHS' ? 'GHS' : 'NGN') as TrackedOrderSummary['currencyPaid'],
+      lgaDistrict: row.lga_district ? String(row.lga_district) : null,
+      digitalAddress: row.digital_address ? String(row.digital_address) : null,
+      currencyPaid: (row.currency_paid === 'GHS' ? 'GHS' : 'NGN') as CurrencyCode,
       subtotalNgn: Number(row.subtotal_ngn ?? 0),
+      discountCode: row.discount_code ? String(row.discount_code) : null,
+      discountNgn: Number(row.discount_ngn ?? 0),
       shippingFeeNgn: Number(row.shipping_fee_ngn ?? 0),
+      taxNgn: Number(row.tax_ngn ?? 0),
       totalNgn: Number(row.total_ngn ?? 0),
       totalCharged: Number(row.total_charged ?? 0),
-      paymentStatus: row.payment_status as TrackedOrderSummary['paymentStatus'],
-      fulfillmentStatus: row.fulfillment_status as TrackedOrderSummary['fulfillmentStatus'],
+      paymentMethod: row.payment_method === 'bank_transfer' ? 'bank_transfer' : 'flutterwave',
+      paymentStatus: (row.payment_status ?? 'pending') as PaymentStatus,
+      fulfillmentStatus: (row.fulfillment_status ?? 'awaiting_payment') as FulfillmentStatus,
+      refundStatus: (row.refund_status ?? 'none') as RefundStatus,
+      refundAmountNgn: Number(row.refund_amount_ngn ?? 0),
+      refundReason: row.refund_reason ? String(row.refund_reason) : null,
       carrierName: String(row.carrier_name ?? 'GIG Logistics'),
       trackingNumber: row.tracking_number ? String(row.tracking_number) : null,
       createdAt: String(row.created_at),
       items: Array.isArray(row.items)
         ? (row.items as Array<Record<string, unknown>>).map((it) => ({
             productTitle: String(it.product_title),
+            variantLabel: it.variant_label ? String(it.variant_label) : null,
             quantity: Number(it.quantity ?? 1),
             unitPriceNgn: Number(it.unit_price_ngn ?? 0),
             lineTotalNgn: Number(it.line_total_ngn ?? 0),
@@ -573,18 +990,28 @@ export async function trackOrder(
     orderRef: match.orderRef,
     countryCode: match.countryCode,
     stateRegion: match.stateRegion,
+    lgaDistrict: match.lgaDistrict,
+    digitalAddress: match.digitalAddress,
     currencyPaid: match.currencyPaid,
     subtotalNgn: match.subtotalNgn,
+    discountCode: match.discountCode,
+    discountNgn: match.discountNgn,
     shippingFeeNgn: match.shippingFeeNgn,
+    taxNgn: match.taxNgn,
     totalNgn: match.totalNgn,
     totalCharged: match.totalCharged,
+    paymentMethod: match.paymentMethod,
     paymentStatus: match.paymentStatus,
     fulfillmentStatus: match.fulfillmentStatus,
+    refundStatus: match.refundStatus,
+    refundAmountNgn: match.refundAmountNgn,
+    refundReason: match.refundReason,
     carrierName: match.carrierName,
     trackingNumber: match.trackingNumber,
     createdAt: match.createdAt,
     items: match.items.map((it) => ({
       productTitle: it.productTitle,
+      variantLabel: it.variantLabel,
       quantity: it.quantity,
       unitPriceNgn: it.unitPriceNgn,
       lineTotalNgn: it.lineTotalNgn,
@@ -635,13 +1062,9 @@ export async function signInStaff(email: string, password: string): Promise<Staf
 }
 
 export async function sendStaffPasswordReset(email: string): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) {
-    throw new Error('Supabase is not connected yet.');
-  }
+  if (!isSupabaseConfigured || !supabase) throw new Error('Supabase is not connected yet.');
   const normalizedEmail = email.trim().toLowerCase();
-  if (!normalizedEmail) {
-    throw new Error('Enter your staff email address first.');
-  }
+  if (!normalizedEmail) throw new Error('Enter your staff email address first.');
   const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
     redirectTo: `${window.location.origin}/admin`,
   });
@@ -652,14 +1075,12 @@ export async function getActiveStaffSession(): Promise<StaffProfile | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   const { data } = await supabase.auth.getUser();
   if (!data.user) return null;
-
   const { data: profile } = await supabase
     .from('staff_profiles')
     .select('*')
     .eq('id', data.user.id)
     .eq('active', true)
-    .single();
-
+    .maybeSingle();
   if (!profile) return null;
   return {
     id: String(profile.id),

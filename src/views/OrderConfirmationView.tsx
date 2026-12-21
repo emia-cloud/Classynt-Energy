@@ -1,11 +1,17 @@
-import { CheckCircle2 } from 'lucide-react';
-import type { Order, StoreSettings } from '../types';
+import { useState } from 'react';
+import { Building2, CheckCircle2, Printer } from 'lucide-react';
+import type { CurrencyCode, Order, StoreSettings } from '../types';
 import { formatRawCurrency } from '../lib/format';
+import { InvoiceModal } from '../components/InvoiceModal';
 
 interface OrderConfirmationViewProps {
   orderRef: string;
   order: Order | null;
   simulated?: boolean;
+  bankTransfer?: boolean;
+  amount?: number;
+  currency?: CurrencyCode;
+  createdAccountEmail?: string;
   settings: StoreSettings;
   onContinueShopping: () => void;
   onTrackOrder: () => void;
@@ -15,47 +21,106 @@ export function OrderConfirmationView({
   orderRef,
   order,
   simulated,
+  bankTransfer,
+  amount,
+  currency,
+  createdAccountEmail,
   settings,
   onContinueShopping,
   onTrackOrder,
 }: OrderConfirmationViewProps) {
+  const [showInvoice, setShowInvoice] = useState(false);
+
   return (
-    <main className="mx-auto max-w-2xl px-4 py-16 sm:px-6 sm:py-24">
-      <div className="rounded-3xl border border-[#E4E6E3] bg-[#FFFFFF] p-8 sm:p-10">
-        <CheckCircle2 className="h-9 w-9 text-[#15803D]" strokeWidth={1.75} />
-        <p className="mt-4 text-xs font-medium text-[#5C6268]">
-          Order Confirmed · {simulated ? 'Preview mode' : 'Payment verified'}
+    <main className="mx-auto max-w-2xl px-4 py-16 sm:px-6 sm:py-24 animate-fade-rise">
+      <div className="rounded-3xl border border-line bg-surface p-8 sm:p-10">
+        {bankTransfer ? (
+          <Building2 className="h-9 w-9 text-accent" strokeWidth={1.75} />
+        ) : (
+          <CheckCircle2 className="h-9 w-9 text-[#15803D] dark:text-[#4ADE80]" strokeWidth={1.75} />
+        )}
+        <p className="mt-4 text-xs font-medium text-muted">
+          {bankTransfer
+            ? 'Awaiting Bank Transfer'
+            : simulated
+              ? 'Order Confirmed · Preview mode'
+              : 'Order Confirmed · Payment verified'}
         </p>
-        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#121417]">
+        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ink">
           Thank you for your order.
         </h1>
-        <p className="mt-3 text-sm leading-relaxed text-[#5C6268]">
-          We have received order <span className="font-mono font-medium text-[#121417]">{orderRef}</span>.
-          Our fulfillment team is preparing your items for dispatch via {settings.logisticsPartner}.
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          Your order reference is{' '}
+          <span className="font-mono font-medium text-ink">{orderRef}</span>.{' '}
+          {bankTransfer
+            ? 'Please complete the transfer below so our team can dispatch your package.'
+            : `Our fulfillment team is preparing your items for dispatch via ${settings.logisticsPartner}.`}
         </p>
 
+        {createdAccountEmail && (
+          <div className="mt-4 rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-xs text-ink">
+            Your customer account for <strong>{createdAccountEmail}</strong> has been created. Sign in
+            anytime under <strong>Account</strong> to view order history and saved addresses.
+          </div>
+        )}
+
+        {bankTransfer && (
+          <div className="mt-6 rounded-2xl border border-line bg-well/60 p-5 text-sm space-y-2">
+            <p className="font-display font-semibold text-ink">Bank Transfer Instructions</p>
+            {settings.bankName && (
+              <p className="text-xs text-ink-secondary">
+                Bank: <strong className="text-ink">{settings.bankName}</strong>
+              </p>
+            )}
+            <p className="text-xs text-ink-secondary">
+              Account Name: <strong className="text-ink">{settings.bankAccountName}</strong>
+            </p>
+            {settings.bankAccountNumber && (
+              <p className="text-xs text-ink-secondary">
+                Account Number:{' '}
+                <strong className="font-mono text-sm text-ink">{settings.bankAccountNumber}</strong>
+              </p>
+            )}
+            {(amount !== undefined || order) && (
+              <p className="text-xs text-ink-secondary">
+                Amount to Transfer:{' '}
+                <strong className="font-mono text-ink">
+                  {formatRawCurrency(
+                    order ? order.totalCharged : amount ?? 0,
+                    order ? order.currencyPaid : currency ?? 'NGN',
+                  )}
+                </strong>
+              </p>
+            )}
+            <p className="text-xs text-ink-secondary">
+              Narration / Reference: <strong className="font-mono text-ink">{orderRef}</strong>
+            </p>
+            <p className="pt-1 text-xs text-muted">{settings.bankInstructions}</p>
+          </div>
+        )}
+
         {order && (
-          <div className="mt-8 border-t border-[#E4E6E3] pt-6">
+          <div className="mt-8 border-t border-line pt-6">
             <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-xs text-[#5C6268]">Recipient</dt>
-                <dd className="mt-0.5 font-medium text-[#121417]">{order.customerName}</dd>
+                <dt className="text-xs text-muted">Recipient</dt>
+                <dd className="mt-0.5 font-medium text-ink">{order.recipientName || order.customerName}</dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6268]">Destination</dt>
-                <dd className="mt-0.5 font-medium text-[#121417]">
-                  {order.stateRegion}, {order.countryCode}
+                <dt className="text-xs text-muted">Destination</dt>
+                <dd className="mt-0.5 font-medium text-ink">
+                  {[order.lgaDistrict, order.stateRegion, order.countryCode].filter(Boolean).join(', ')}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6268]">Total Paid</dt>
-                <dd className="mt-0.5 font-mono font-medium text-[#121417] tabular-nums">
+                <dt className="text-xs text-muted">Total</dt>
+                <dd className="mt-0.5 font-mono font-medium text-ink tabular-nums">
                   {formatRawCurrency(order.totalCharged, order.currencyPaid)}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6268]">Carrier</dt>
-                <dd className="mt-0.5 font-medium text-[#121417]">{order.carrierName}</dd>
+                <dt className="text-xs text-muted">Carrier</dt>
+                <dd className="mt-0.5 font-medium text-ink">{order.carrierName}</dd>
               </div>
             </dl>
           </div>
@@ -65,19 +130,33 @@ export function OrderConfirmationView({
           <button
             type="button"
             onClick={onTrackOrder}
-            className="min-h-[44px] rounded-full bg-[#121417] px-6 py-2.5 text-sm font-medium text-[#F8F9F8] transition-colors hover:bg-[#2A2F35] cursor-pointer"
+            className="min-h-[44px] rounded-full bg-ink px-6 py-2.5 text-sm font-medium text-canvas hover:opacity-90 cursor-pointer"
           >
             Track this order
           </button>
+          {order && (
+            <button
+              type="button"
+              onClick={() => setShowInvoice(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-5 py-2.5 text-sm font-medium text-ink hover:border-ink cursor-pointer"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Invoice / PDF</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onContinueShopping}
-            className="min-h-[44px] rounded-full border border-[#E4E6E3] bg-[#FFFFFF] px-6 py-2.5 text-sm font-medium text-[#121417] transition-colors hover:border-[#121417] cursor-pointer"
+            className="min-h-[44px] rounded-full border border-line bg-surface px-6 py-2.5 text-sm font-medium text-ink hover:border-ink cursor-pointer"
           >
             Continue shopping
           </button>
         </div>
       </div>
+
+      {showInvoice && order && (
+        <InvoiceModal order={order} settings={settings} onClose={() => setShowInvoice(false)} />
+      )}
     </main>
   );
 }

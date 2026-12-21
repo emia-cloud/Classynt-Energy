@@ -3,46 +3,115 @@ import type {
   AppRoute,
   CartItem,
   CurrencyCode,
+  CustomerProfile,
+  FaqItem,
+  InfoPageSlug,
   Order,
   Product,
   ProductCategory,
+  ProductReview,
   ShippingCountry,
+  ShippingZoneRate,
+  SolarGuide,
   StoreSettings,
 } from './types';
-import { INITIAL_COUNTRIES, INITIAL_PRODUCTS, INITIAL_SETTINGS } from './data/seed';
+import {
+  INITIAL_COUNTRIES,
+  INITIAL_FAQS,
+  INITIAL_GUIDES,
+  INITIAL_PRODUCTS,
+  INITIAL_REVIEWS,
+  INITIAL_SETTINGS,
+  INITIAL_ZONE_RATES,
+} from './data/seed';
 import { fetchStorefrontData } from './lib/dataService';
+import {
+  getActiveCustomerSession,
+  loadLocalWishlist,
+  saveLocalWishlist,
+  syncCustomerWishlist,
+  toggleWishlistServer,
+} from './lib/contentService';
+import {
+  getCookieConsent,
+  initAnalytics,
+  setCookieConsent,
+  trackAddToCart,
+  trackPageView,
+  trackPurchase,
+} from './lib/analytics';
 import { supabase } from './lib/supabase';
+import { useTheme } from './hooks/useTheme';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
+import { SearchOverlay } from './components/SearchOverlay';
+import { FloatingWhatsApp } from './components/FloatingWhatsApp';
+import { CookieBanner } from './components/CookieBanner';
 import { HomeView } from './views/HomeView';
 import { ProductDetailView } from './views/ProductDetailView';
 import { CheckoutView } from './views/CheckoutView';
 import { OrderConfirmationView } from './views/OrderConfirmationView';
 import { TrackOrderView } from './views/TrackOrderView';
+import { AccountView } from './views/AccountView';
+import { GuidesView } from './views/GuidesView';
+import { InfoPagesView } from './views/InfoPagesView';
 import { AdminDashboardView } from './views/AdminDashboardView';
 
 const CART_STORAGE_KEY = 'classynt_energy_cart_v1';
 const CURRENCY_STORAGE_KEY = 'classynt_energy_currency_v1';
+
+const INFO_PAGES: InfoPageSlug[] = [
+  'about',
+  'contact',
+  'faq',
+  'shipping',
+  'returns',
+  'privacy',
+  'terms',
+  'cookies',
+  'disclaimer',
+  'quote',
+];
 
 function parseRouteFromPath(): AppRoute {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/admin') return { view: 'admin' };
   if (path === '/track') return { view: 'track' };
   if (path === '/checkout') return { view: 'checkout' };
+  if (path === '/account') return { view: 'account' };
+  if (path === '/guides') return { view: 'guides' };
+  if (path.startsWith('/guides/')) {
+    return { view: 'guides', slug: decodeURIComponent(path.slice('/guides/'.length)) };
+  }
   if (path.startsWith('/product/')) {
     return { view: 'product', slug: decodeURIComponent(path.slice('/product/'.length)) };
+  }
+  const maybeInfo = path.slice(1) as InfoPageSlug;
+  if (INFO_PAGES.includes(maybeInfo)) {
+    return { view: 'info', page: maybeInfo };
   }
   return { view: 'home' };
 }
 
+function sameCartKey(a: CartItem, productId: string, variantId?: string | null) {
+  return a.productId === productId && (a.variantId ?? null) === (variantId ?? null);
+}
+
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromPath());
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [countries, setCountries] = useState<ShippingCountry[]>(INITIAL_COUNTRIES);
+  const [zones, setZones] = useState<ShippingZoneRate[]>(INITIAL_ZONE_RATES);
   const [settings, setSettings] = useState<StoreSettings>(INITIAL_SETTINGS);
+  const [guides, setGuides] = useState<SolarGuide[]>(INITIAL_GUIDES);
+  const [faqs, setFaqs] = useState<FaqItem[]>(INITIAL_FAQS);
+  const [reviews, setReviews] = useState<ProductReview[]>(INITIAL_REVIEWS);
   const [loading, setLoading] = useState(true);
 
+  const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() => loadLocalWishlist());
   const [selectedCategory, setSelectedCategory] = useState<'all' | ProductCategory>('all');
   const [currency, setCurrency] = useState<CurrencyCode>(() => {
     try {
@@ -62,7 +131,15 @@ export default function App() {
   });
 
   const [bagOpen, setBagOpen] = useState(false);
-  const [lastOrder, setLastOrder] = useState<Order | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [cookieConsent, setCookieConsentState] = useState(() => getCookieConsent());
+  const [lastConfirmation, setLastConfirmation] = useState<{
+    order: Order | null;
+    bankTransfer?: boolean;
+    amount?: number;
+    currency?: CurrencyCode;
+    createdAccountEmail?: string;
+  }>({ order: null });
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -71,16 +148,16 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2800);
+    const timer = window.setTimeout(() => setToast(null), 3000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Persist cart & currency safely in browser storage
+  // Persist cart & currency
   useEffect(() => {
     try {
       window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     } catch {
-      // Ignore storage errors
+      // ignore storage errors
     }
   }, [cart]);
 
@@ -88,39 +165,62 @@ export default function App() {
     try {
       window.localStorage.setItem(CURRENCY_STORAGE_KEY, currency);
     } catch {
-      // Ignore storage errors
+      // ignore storage errors
     }
   }, [currency]);
 
-  // Sync live brand accent color token chosen in Staff Portal
+  // Sync brand accent token
   useEffect(() => {
     if (/^#[0-9a-fA-F]{6}$/.test(settings.accentColor)) {
       document.documentElement.style.setProperty('--color-accent', settings.accentColor);
     }
   }, [settings.accentColor]);
 
-  // Load initial storefront data (Supabase or preview storage)
+  // Initialize consent-gated analytics
+  useEffect(() => {
+    if (cookieConsent === 'accepted' || (!settings.cookieBannerEnabled && cookieConsent !== 'declined')) {
+      initAnalytics(settings.ga4MeasurementId, settings.metaPixelId, cookieConsent ?? 'accepted');
+    }
+  }, [cookieConsent, settings.cookieBannerEnabled, settings.ga4MeasurementId, settings.metaPixelId]);
+
+  // Load initial storefront data + customer session
   useEffect(() => {
     fetchStorefrontData()
       .then((data) => {
         setProducts(data.products);
         setCountries(data.countries);
+        setZones(data.zones);
         setSettings(data.settings);
+        setGuides(data.guides);
+        setFaqs(data.faqs);
+        setReviews(data.reviews);
       })
       .catch(() => {
         showToast('Could not refresh live catalog; showing cached items.');
       })
       .finally(() => setLoading(false));
+
+    getActiveCustomerSession()
+      .then(async (session) => {
+        if (session) {
+          setCustomer(session);
+          const merged = await syncCustomerWishlist(session.id);
+          setWishlistIds(merged);
+        }
+      })
+      .catch(() => {
+        // ignore anonymous session errors
+      });
   }, [showToast]);
 
-  // Handle browser back/forward navigation
+  // Browser back/forward navigation
   useEffect(() => {
     const onPopState = () => setRoute(parseRouteFromPath());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Handle Flutterwave live redirect callback (?transaction_id=...&tx_ref=...)
+  // Flutterwave live redirect callback
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const txId = params.get('transaction_id');
@@ -133,11 +233,18 @@ export default function App() {
         })
         .then(({ data }) => {
           if (data?.verified) {
+            const ref = String(data.orderRef ?? orderRef ?? '');
             setCart([]);
+            trackPurchase(ref, Number(data.amount ?? 0), (data.currency as CurrencyCode) ?? 'NGN');
             window.history.replaceState({}, '', '/');
-            setRoute({ view: 'confirmation', orderRef: String(data.orderRef ?? orderRef ?? '') });
+            setLastConfirmation({
+              order: null,
+              amount: Number(data.amount ?? 0) || undefined,
+              currency: (data.currency as CurrencyCode) || undefined,
+            });
+            setRoute({ view: 'confirmation', orderRef: ref });
           } else {
-            showToast('Payment could not be verified yet. Please contact support.');
+            showToast('Payment could not be verified yet. Please check Track Order.');
             setRoute({ view: 'track' });
           }
         })
@@ -153,6 +260,7 @@ export default function App() {
       window.history.pushState({}, '', path);
     }
     setRoute(nextRoute);
+    trackPageView(path);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -162,75 +270,124 @@ export default function App() {
       navigate({ view: 'home' }, '/');
       window.setTimeout(() => {
         document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
-      }, 80);
+      }, 90);
     } else {
       document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
-  const handleScrollToAbout = () => {
-    if (route.view !== 'home') {
-      navigate({ view: 'home' }, '/');
-      window.setTimeout(() => {
-        document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' });
-      }, 80);
-    } else {
-      document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' });
-    }
+  const handleToggleWishlist = (productId: string) => {
+    setWishlistIds((prev) => {
+      const exists = prev.includes(productId);
+      const next = exists ? prev.filter((id) => id !== productId) : [...prev, productId];
+      saveLocalWishlist(next);
+      void toggleWishlistServer(customer?.id ?? null, productId, !exists);
+      showToast(exists ? 'Removed from saved items.' : 'Saved to your wishlist.');
+      return next;
+    });
   };
 
-  const handleAddToBag = (product: Product, qty = 1) => {
+  const handleAddToBag = (
+    product: Product,
+    qty = 1,
+    variantId?: string | null,
+    variantLabel?: string | null,
+  ) => {
+    const matchedVariant = variantId
+      ? product.variants?.find((v) => v.id === variantId)
+      : undefined;
+    const maxStock = matchedVariant ? matchedVariant.stockQuantity : product.stockQuantity;
+    if (maxStock <= 0) {
+      showToast('This option is currently out of stock.');
+      return;
+    }
+
     setCart((prev) => {
-      const existing = prev.find((i) => i.productId === product.id);
+      const existing = prev.find((i) => sameCartKey(i, product.id, variantId));
       if (existing) {
-        const nextQty = Math.min(product.stockQuantity, existing.quantity + qty);
+        const nextQty = Math.min(maxStock, existing.quantity + qty);
         return prev.map((i) =>
-          i.productId === product.id ? { ...i, quantity: nextQty } : i,
+          sameCartKey(i, product.id, variantId) ? { ...i, quantity: nextQty } : i,
         );
       }
-      return [...prev, { productId: product.id, quantity: Math.min(product.stockQuantity, qty) }];
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          variantId: variantId ?? null,
+          variantLabel: variantLabel ?? matchedVariant?.label ?? null,
+          quantity: Math.min(maxStock, qty),
+        },
+      ];
     });
-    showToast(`Added ${product.title} to bag.`);
+    trackAddToCart(product, qty, currency);
+    showToast(`Added ${product.title}${variantLabel ? ` (${variantLabel})` : ''} to bag.`);
   };
 
-  const handleUpdateQty = (productId: string, delta: number) => {
+  const handleUpdateQty = (productId: string, variantId: string | null | undefined, delta: number) => {
     const product = products.find((p) => p.id === productId);
+    const matchedVariant = variantId
+      ? product?.variants?.find((v) => v.id === variantId)
+      : undefined;
+    const maxStock = matchedVariant ? matchedVariant.stockQuantity : product?.stockQuantity;
+
     setCart((prev) =>
       prev
         .map((item) => {
-          if (item.productId !== productId) return item;
+          if (!sameCartKey(item, productId, variantId)) return item;
           const next = item.quantity + delta;
-          if (product && next > product.stockQuantity) return item;
+          if (maxStock !== undefined && next > maxStock) return item;
           return { ...item, quantity: next };
         })
         .filter((item) => item.quantity > 0),
     );
   };
 
-  const handleRemoveItem = (productId: string) => {
-    setCart((prev) => prev.filter((item) => item.productId !== productId));
+  const handleRemoveItem = (productId: string, variantId?: string | null) => {
+    setCart((prev) => prev.filter((item) => !sameCartKey(item, productId, variantId)));
+  };
+
+  const handleAcceptCookies = () => {
+    setCookieConsent('accepted');
+    setCookieConsentState('accepted');
+    initAnalytics(settings.ga4MeasurementId, settings.metaPixelId, 'accepted');
+  };
+
+  const handleDeclineCookies = () => {
+    setCookieConsent('declined');
+    setCookieConsentState('declined');
   };
 
   const bagCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  // Admin route renders dedicated full-screen workspace shell
+  // Admin portal uses dedicated full-screen workspace shell
   if (route.view === 'admin') {
     return (
       <>
         <AdminDashboardView
           products={products}
           countries={countries}
+          zones={zones}
           settings={settings}
+          guides={guides}
+          faqs={faqs}
+          reviews={reviews}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           onProductsChange={setProducts}
           onCountriesChange={setCountries}
+          onZonesChange={setZones}
           onSettingsChange={setSettings}
+          onGuidesChange={setGuides}
+          onFaqsChange={setFaqs}
+          onReviewsChange={setReviews}
           onExitToStore={() => navigate({ view: 'home' }, '/')}
           onToast={showToast}
         />
         {toast && (
           <div
             role="status"
-            className="fixed bottom-5 right-5 z-[60] rounded-full bg-[#121417] px-5 py-2.5 text-xs font-medium text-[#F8F9F8] shadow-lg animate-fade-rise"
+            className="fixed bottom-5 right-5 z-[80] rounded-full bg-ink px-5 py-2.5 text-xs font-medium text-canvas shadow-lg animate-toast-in"
           >
             {toast}
           </div>
@@ -244,19 +401,31 @@ export default function App() {
       ? products.find((p) => p.slug === route.slug && p.active) ?? null
       : null;
 
+  const showCookieBanner =
+    settings.cookieBannerEnabled &&
+    cookieConsent === null &&
+    (Boolean(settings.ga4MeasurementId.trim()) || Boolean(settings.metaPixelId.trim()) || route.view === 'home');
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8F9F8] text-[#121417]">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink transition-colors duration-200">
       <Header
         brandName={settings.brandName}
         announcementText={settings.announcementText}
         showAnnouncement={settings.showAnnouncement}
         bagCount={bagCount}
+        wishlistCount={wishlistIds.length}
+        isCustomerSignedIn={Boolean(customer)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onOpenSearch={() => setSearchOpen(true)}
         onGoHome={() => {
           setSelectedCategory('all');
           navigate({ view: 'home' }, '/');
         }}
         onSelectCategory={handleSelectCategory}
-        onScrollToAbout={handleScrollToAbout}
+        onGoGuides={() => navigate({ view: 'guides' }, '/guides')}
+        onGoInfo={(page) => navigate({ view: 'info', page }, `/${page}`)}
+        onGoAccount={() => navigate({ view: 'account' }, '/account')}
         onOpenBag={() => setBagOpen(true)}
         onGoTrack={() => navigate({ view: 'track' }, '/track')}
         onGoAdmin={() => navigate({ view: 'admin' }, '/admin')}
@@ -264,7 +433,7 @@ export default function App() {
 
       <div className="flex-1">
         {loading ? (
-          <div className="mx-auto max-w-6xl px-4 py-20 text-sm text-[#5C6268] sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-6xl px-4 py-24 text-center text-sm text-muted sm:px-6 lg:px-8">
             Loading {settings.brandName}...
           </div>
         ) : route.view === 'home' ? (
@@ -272,43 +441,53 @@ export default function App() {
             products={products}
             countries={countries}
             settings={settings}
+            guides={guides}
+            faqs={faqs}
+            reviews={reviews}
+            wishlistIds={wishlistIds}
             currency={currency}
             selectedCategory={selectedCategory}
             onChangeCategory={setSelectedCategory}
             onChangeCurrency={setCurrency}
+            onToggleWishlist={handleToggleWishlist}
             onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
             onQuickAdd={(product) => handleAddToBag(product, 1)}
             onGoTrack={() => navigate({ view: 'track' }, '/track')}
+            onGoGuides={(slug) => navigate({ view: 'guides', slug }, slug ? `/guides/${slug}` : '/guides')}
+            onGoInfo={(page) => navigate({ view: 'info', page }, `/${page}`)}
           />
         ) : route.view === 'product' ? (
           activeProduct ? (
             <ProductDetailView
               product={activeProduct}
-              relatedProducts={products.filter(
-                (p) => p.active && p.id !== activeProduct.id,
-              )}
+              relatedProducts={products.filter((p) => p.active && p.id !== activeProduct.id)}
+              reviews={reviews.filter((r) => r.productId === activeProduct.id)}
               countries={countries}
               currency={currency}
               settings={settings}
+              wishlisted={wishlistIds.includes(activeProduct.id)}
+              onToggleWishlist={handleToggleWishlist}
+              onReviewAdded={(review) => {
+                setReviews((prev) => [review, ...prev]);
+                showToast('Thanks for sharing your review.');
+              }}
               onBack={() => navigate({ view: 'home' }, '/')}
-              onAddToBag={(prod, qty) => {
-                handleAddToBag(prod, qty);
+              onAddToBag={(prod, qty, variantId, variantLabel) => {
+                handleAddToBag(prod, qty, variantId, variantLabel);
                 setBagOpen(true);
               }}
               onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
             />
           ) : (
             <main className="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6">
-              <h1 className="font-display text-2xl font-semibold text-[#121417]">
-                Product not found
-              </h1>
-              <p className="mt-2 text-sm text-[#5C6268]">
+              <h1 className="font-display text-2xl font-semibold text-ink">Product not found</h1>
+              <p className="mt-2 text-sm text-muted">
                 This item may have been archived or moved.
               </p>
               <button
                 type="button"
                 onClick={() => navigate({ view: 'home' }, '/')}
-                className="mt-6 min-h-[44px] rounded-full bg-[#121417] px-6 text-sm font-medium text-[#F8F9F8] cursor-pointer"
+                className="mt-6 min-h-[44px] rounded-full bg-ink px-6 text-sm font-medium text-canvas cursor-pointer"
               >
                 Back to catalog
               </button>
@@ -319,27 +498,82 @@ export default function App() {
             items={cart}
             products={products}
             countries={countries}
+            zones={zones}
             settings={settings}
+            customer={customer}
             currency={currency}
             onChangeCurrency={setCurrency}
+            onCustomerChange={(profile) => setCustomer(profile)}
+            onGoAccount={() => navigate({ view: 'account' }, '/account')}
             onBack={() => navigate({ view: 'home' }, '/')}
-            onOrderComplete={(order, simulated) => {
-              setLastOrder(order);
+            onOrderComplete={(payload) => {
+              setLastConfirmation({
+                order: payload.order,
+                bankTransfer: payload.bankTransfer,
+                amount: payload.amount,
+                currency: payload.currency,
+                createdAccountEmail: payload.createdAccountEmail,
+              });
               setCart([]);
+              trackPurchase(
+                payload.orderRef,
+                payload.amount ?? payload.order?.totalCharged ?? 0,
+                payload.currency ?? payload.order?.currencyPaid ?? currency,
+              );
               navigate(
-                { view: 'confirmation', orderRef: order.orderRef, simulated },
-                `/`,
+                { view: 'confirmation', orderRef: payload.orderRef, simulated: payload.simulated },
+                '/',
               );
             }}
           />
         ) : route.view === 'confirmation' ? (
           <OrderConfirmationView
             orderRef={route.orderRef}
-            order={lastOrder}
+            order={lastConfirmation.order}
             simulated={route.simulated}
+            bankTransfer={lastConfirmation.bankTransfer}
+            amount={lastConfirmation.amount}
+            currency={lastConfirmation.currency}
+            createdAccountEmail={lastConfirmation.createdAccountEmail}
             settings={settings}
             onContinueShopping={() => navigate({ view: 'home' }, '/')}
             onTrackOrder={() => navigate({ view: 'track' }, '/track')}
+          />
+        ) : route.view === 'account' ? (
+          <AccountView
+            customer={customer}
+            products={products}
+            wishlistIds={wishlistIds}
+            currency={currency}
+            settings={settings}
+            onCustomerChange={(profile) => {
+              setCustomer(profile);
+              if (profile) {
+                void syncCustomerWishlist(profile.id).then(setWishlistIds);
+              }
+            }}
+            onToggleWishlist={handleToggleWishlist}
+            onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
+            onQuickAdd={(product) => handleAddToBag(product, 1)}
+            onBack={() => navigate({ view: 'home' }, '/')}
+          />
+        ) : route.view === 'guides' ? (
+          <GuidesView
+            guides={guides}
+            activeSlug={route.slug}
+            settings={settings}
+            onOpenGuide={(slug) => navigate({ view: 'guides', slug }, slug ? `/guides/${slug}` : '/guides')}
+            onShopNow={() => handleSelectCategory('all')}
+          />
+        ) : route.view === 'info' ? (
+          <InfoPagesView
+            page={route.page}
+            settings={settings}
+            faqs={faqs}
+            onNavigateInfo={(page) => navigate({ view: 'info', page }, `/${page}`)}
+            onGoHome={() => navigate({ view: 'home' }, '/')}
+            onGoTrack={() => navigate({ view: 'track' }, '/track')}
+            onToast={showToast}
           />
         ) : (
           <TrackOrderView
@@ -353,6 +587,8 @@ export default function App() {
         settings={settings}
         onSelectCategory={handleSelectCategory}
         onGoTrack={() => navigate({ view: 'track' }, '/track')}
+        onGoGuides={() => navigate({ view: 'guides' }, '/guides')}
+        onGoInfo={(page) => navigate({ view: 'info', page }, `/${page}`)}
         onGoAdmin={() => navigate({ view: 'admin' }, '/admin')}
       />
 
@@ -372,10 +608,33 @@ export default function App() {
         onExploreProducts={() => handleSelectCategory('all')}
       />
 
+      <SearchOverlay
+        open={searchOpen}
+        products={products}
+        guides={guides}
+        currency={currency}
+        settings={settings}
+        onClose={() => setSearchOpen(false)}
+        onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
+        onOpenGuide={(slug) => navigate({ view: 'guides', slug }, `/guides/${slug}`)}
+      />
+
+      <FloatingWhatsApp
+        settings={settings}
+        contextLabel={activeProduct ? activeProduct.title : undefined}
+      />
+
+      <CookieBanner
+        visible={showCookieBanner}
+        onAccept={handleAcceptCookies}
+        onDecline={handleDeclineCookies}
+        onLearnMore={(page) => navigate({ view: 'info', page }, `/${page}`)}
+      />
+
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-[60] rounded-full bg-[#121417] px-5 py-2.5 text-xs font-medium text-[#F8F9F8] shadow-lg animate-fade-rise"
+          className="fixed bottom-5 left-1/2 z-[80] -translate-x-1/2 rounded-full bg-ink px-5 py-2.5 text-xs font-medium text-canvas shadow-lg animate-toast-in sm:left-auto sm:right-5 sm:translate-x-0"
         >
           {toast}
         </div>

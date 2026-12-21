@@ -1,11 +1,12 @@
 -- ============================================================================
--- Classynt Energy (formerly JeoHelios) — Supabase Postgres Schema & RLS
--- Run this script once in your Supabase Dashboard -> SQL Editor.
+-- Classynt Energy (formerly JeoHelios) — Full E-Commerce Schema & Safe Migration
+-- Safe to run on both brand-new AND existing Supabase databases (idempotent).
+-- Run in Supabase Dashboard -> SQL Editor.
 -- ============================================================================
 
 create extension if not exists pgcrypto;
 
--- 1. Staff Profiles (linked to Supabase Auth users)
+-- 1. Staff Profiles
 create table if not exists public.staff_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null unique,
@@ -16,45 +17,30 @@ create table if not exists public.staff_profiles (
   updated_at timestamptz not null default now()
 );
 
--- Helper: returns true only if current signed-in user is an active staff member
 create or replace function public.is_active_staff()
 returns boolean
-language sql
-stable
-security definer
-set search_path = public
+language sql stable security definer set search_path = public
 as $$
   select exists (
-    select 1
-    from public.staff_profiles
-    where id = auth.uid()
-      and active = true
+    select 1 from public.staff_profiles where id = auth.uid() and active = true
   );
 $$;
 
--- Helper: returns true only if current signed-in user is an active admin
 create or replace function public.is_active_admin()
 returns boolean
-language sql
-stable
-security definer
-set search_path = public
+language sql stable security definer set search_path = public
 as $$
   select exists (
-    select 1
-    from public.staff_profiles
-    where id = auth.uid()
-      and active = true
-      and role = 'admin'
+    select 1 from public.staff_profiles where id = auth.uid() and active = true and role = 'admin'
   );
 $$;
 
--- 2. Store Settings (single configuration row + live storefront content)
+-- 2. Store Settings (single row id = 1 + CMS + analytics + bank transfer + VAT)
 create table if not exists public.store_settings (
   id integer primary key default 1 check (id = 1),
   brand_name text not null default 'Classynt Energy',
   former_brand_name text not null default 'JeoHelios',
-  announcement_text text not null default 'Now shipping across Nigeria and Ghana via GIG Logistics.',
+  announcement_text text not null default 'Now delivering to Nigeria & Ghana via GIG Logistics · Secure checkout with Flutterwave.',
   show_announcement boolean not null default true,
   ngn_to_ghs_rate numeric(12, 6) not null default 0.0098 check (ngn_to_ghs_rate > 0),
   free_shipping_threshold_ngn numeric(12, 2) not null default 450000 check (free_shipping_threshold_ngn >= 0),
@@ -64,36 +50,70 @@ create table if not exists public.store_settings (
   hero_image_url text not null default '',
   hero_eyebrow text not null default 'Classynt Energy · Formerly JeoHelios',
   hero_headline text not null default 'Quiet solar essentials built for everyday Africa.',
-  hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, wireless speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
+  hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
   hero_cta_text text not null default 'Shop the collection',
+  hero_slides jsonb not null default '[]'::jsonb,
   story_image_url text not null default '',
   story_eyebrow text not null default 'Our transition from JeoHelios',
   story_headline text not null default 'Thoughtful off-grid hardware, delivered with care.',
-  story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
-  footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, speakers, and lighting designed for everyday life across Africa.',
+  story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, solar power banks, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
+  footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, power banks, speakers, and lighting designed for everyday life across Africa.',
   accent_color text not null default '#b87314',
+  social_facebook text not null default '',
+  social_instagram text not null default '',
+  social_youtube text not null default '',
+  meta_pixel_id text not null default '',
+  ga4_measurement_id text not null default '',
+  cookie_banner_enabled boolean not null default true,
+  bank_transfer_enabled boolean not null default false,
+  bank_name text not null default '',
+  bank_account_name text not null default 'Classynt Energy Ltd',
+  bank_account_number text not null default '',
+  bank_instructions text not null default 'Use your Order Reference as narration. Orders are confirmed within 1 business hour.',
+  business_address text not null default 'Lagos, Nigeria · Delivering across Nigeria & Ghana',
+  tax_id_label text not null default '',
+  vat_percent numeric(5, 2) not null default 0,
   updated_at timestamptz not null default now()
 );
 
--- Safe migration columns for existing Supabase databases
+-- Safe migrations for existing store_settings tables
 alter table public.store_settings add column if not exists show_announcement boolean not null default true;
 alter table public.store_settings add column if not exists hero_image_url text not null default '';
 alter table public.store_settings add column if not exists hero_eyebrow text not null default 'Classynt Energy · Formerly JeoHelios';
 alter table public.store_settings add column if not exists hero_headline text not null default 'Quiet solar essentials built for everyday Africa.';
-alter table public.store_settings add column if not exists hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, wireless speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.';
+alter table public.store_settings add column if not exists hero_subtitle text not null default 'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.';
 alter table public.store_settings add column if not exists hero_cta_text text not null default 'Shop the collection';
+alter table public.store_settings add column if not exists hero_slides jsonb not null default '[]'::jsonb;
 alter table public.store_settings add column if not exists story_image_url text not null default '';
 alter table public.store_settings add column if not exists story_eyebrow text not null default 'Our transition from JeoHelios';
 alter table public.store_settings add column if not exists story_headline text not null default 'Thoughtful off-grid hardware, delivered with care.';
-alter table public.store_settings add column if not exists story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, wireless audio, and backup lighting to modern homes and workspaces across West Africa.';
-alter table public.store_settings add column if not exists footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, speakers, and lighting designed for everyday life across Africa.';
+alter table public.store_settings add column if not exists story_body text not null default 'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, solar power banks, wireless audio, and backup lighting to modern homes and workspaces across West Africa.';
+alter table public.store_settings add column if not exists footer_tagline text not null default 'Quiet, dependable solar fans, outdoor 4G routers, power banks, speakers, and lighting designed for everyday life across Africa.';
 alter table public.store_settings add column if not exists accent_color text not null default '#b87314';
+alter table public.store_settings add column if not exists social_facebook text not null default '';
+alter table public.store_settings add column if not exists social_instagram text not null default '';
+alter table public.store_settings add column if not exists social_youtube text not null default '';
+alter table public.store_settings add column if not exists meta_pixel_id text not null default '';
+alter table public.store_settings add column if not exists ga4_measurement_id text not null default '';
+alter table public.store_settings add column if not exists cookie_banner_enabled boolean not null default true;
+alter table public.store_settings add column if not exists bank_transfer_enabled boolean not null default false;
+alter table public.store_settings add column if not exists bank_name text not null default '';
+alter table public.store_settings add column if not exists bank_account_name text not null default 'Classynt Energy Ltd';
+alter table public.store_settings add column if not exists bank_account_number text not null default '';
+alter table public.store_settings add column if not exists bank_instructions text not null default 'Use your Order Reference as narration. Orders are confirmed within 1 business hour.';
+alter table public.store_settings add column if not exists business_address text not null default 'Lagos, Nigeria · Delivering across Nigeria & Ghana';
+alter table public.store_settings add column if not exists tax_id_label text not null default '';
+alter table public.store_settings add column if not exists vat_percent numeric(5, 2) not null default 0;
 
--- 3. Shipping Countries (expandable across Africa from the Admin Dashboard)
+-- Ensure row id = 1 ALWAYS exists (prevents "Store settings unavailable.")
+insert into public.store_settings (id) values (1) on conflict (id) do nothing;
+
+-- 3. Shipping Countries & Per-State/LGA Zone Overrides
 create table if not exists public.shipping_countries (
   iso_code text primary key check (char_length(iso_code) = 2),
   name text not null,
   currency_code text not null check (currency_code in ('NGN', 'GHS')),
+  dial_code text not null default '+234',
   regions jsonb not null default '[]'::jsonb,
   base_fee_ngn numeric(12, 2) not null default 0 check (base_fee_ngn >= 0),
   estimated_days text not null default '2–5 business days',
@@ -103,15 +123,27 @@ create table if not exists public.shipping_countries (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.shipping_countries add column if not exists dial_code text not null default '+234';
 
--- 4. Products Catalog
+create table if not exists public.shipping_zone_rates (
+  id uuid primary key default gen_random_uuid(),
+  country_code text not null references public.shipping_countries(iso_code) on delete cascade,
+  state_region text not null,
+  lga_district text not null default '',
+  fee_ngn numeric(12, 2) not null default 0 check (fee_ngn >= 0),
+  estimated_days text not null default '2–4 business days',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 4. Products Catalog (with 5th category power_banks, gallery_urls, variants)
 create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique,
   sku text not null unique,
   title text not null,
   short_tagline text not null default '',
-  category text not null check (category in ('solar_fans', 'routers', 'speakers', 'lighting')),
+  category text not null check (category in ('solar_fans', 'routers', 'speakers', 'lighting', 'power_banks')),
   description text not null,
   specs jsonb not null default '[]'::jsonb,
   price_ngn numeric(12, 2) not null check (price_ngn >= 0),
@@ -121,48 +153,128 @@ create table if not exists public.products (
   active boolean not null default true,
   image_url text not null default '',
   gallery_urls jsonb not null default '[]'::jsonb,
+  variants jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+alter table public.products add column if not exists gallery_urls jsonb not null default '[]'::jsonb;
+alter table public.products add column if not exists variants jsonb not null default '[]'::jsonb;
+-- Allow 5th category 'power_banks' on existing installs
+alter table public.products drop constraint if exists products_category_check;
+alter table public.products add constraint products_category_check
+  check (category in ('solar_fans', 'routers', 'speakers', 'lighting', 'power_banks'));
+
 create index if not exists idx_products_category_active on public.products (category, active);
 create index if not exists idx_products_featured on public.products (featured) where active = true;
 
--- 5. Orders & Order Items
+-- 5. Customer Accounts & Wishlists
+create table if not exists public.customer_profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null unique,
+  full_name text not null default '',
+  phone text not null default '',
+  saved_addresses jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.customer_wishlist (
+  customer_id uuid not null references auth.users(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (customer_id, product_id)
+);
+
+-- 6. Promo Codes
+create table if not exists public.promo_codes (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  description text not null default '',
+  discount_type text not null check (discount_type in ('percent', 'fixed_ngn')),
+  discount_value numeric(12, 2) not null check (discount_value > 0),
+  min_order_ngn numeric(12, 2) not null default 0 check (min_order_ngn >= 0),
+  max_uses integer,
+  uses_count integer not null default 0,
+  expires_at date,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 7. Orders & Order Items (structured NG/GH address + promo + bank transfer + refund + stock tracking)
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   order_ref text not null unique,
+  customer_id uuid references auth.users(id) on delete set null,
   customer_name text not null,
   customer_email text not null,
   customer_phone text not null,
+  recipient_name text,
   country_code text not null references public.shipping_countries(iso_code),
   state_region text not null,
+  lga_district text,
+  digital_address text,
+  postal_code text,
   delivery_address text not null,
+  landmark text,
+  delivery_notes text,
   currency_paid text not null check (currency_paid in ('NGN', 'GHS')),
   exchange_rate_used numeric(12, 6) not null default 1,
   subtotal_ngn numeric(12, 2) not null check (subtotal_ngn >= 0),
+  discount_code text,
+  discount_ngn numeric(12, 2) not null default 0 check (discount_ngn >= 0),
   shipping_fee_ngn numeric(12, 2) not null default 0 check (shipping_fee_ngn >= 0),
+  tax_ngn numeric(12, 2) not null default 0 check (tax_ngn >= 0),
   total_ngn numeric(12, 2) not null check (total_ngn >= 0),
   total_charged numeric(12, 2) not null check (total_charged >= 0),
-  payment_status text not null default 'pending' check (payment_status in ('pending', 'paid', 'failed')),
+  payment_method text not null default 'flutterwave' check (payment_method in ('flutterwave', 'bank_transfer')),
+  payment_status text not null default 'pending' check (payment_status in ('pending', 'paid', 'failed', 'refunded')),
   fulfillment_status text not null default 'awaiting_payment'
     check (fulfillment_status in ('awaiting_payment', 'processing', 'dispatched', 'delivered', 'cancelled')),
+  refund_status text not null default 'none' check (refund_status in ('none', 'requested', 'partial', 'refunded')),
+  refund_amount_ngn numeric(12, 2) not null default 0,
+  refund_reason text,
+  refunded_at timestamptz,
   flw_tx_ref text unique,
   flw_transaction_id text,
   carrier_name text not null default 'GIG Logistics',
   tracking_number text,
   staff_notes text,
+  stock_deducted boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+alter table public.orders add column if not exists customer_id uuid references auth.users(id) on delete set null;
+alter table public.orders add column if not exists recipient_name text;
+alter table public.orders add column if not exists lga_district text;
+alter table public.orders add column if not exists digital_address text;
+alter table public.orders add column if not exists postal_code text;
+alter table public.orders add column if not exists landmark text;
+alter table public.orders add column if not exists delivery_notes text;
+alter table public.orders add column if not exists discount_code text;
+alter table public.orders add column if not exists discount_ngn numeric(12, 2) not null default 0;
+alter table public.orders add column if not exists tax_ngn numeric(12, 2) not null default 0;
+alter table public.orders add column if not exists payment_method text not null default 'flutterwave';
+alter table public.orders add column if not exists refund_status text not null default 'none';
+alter table public.orders add column if not exists refund_amount_ngn numeric(12, 2) not null default 0;
+alter table public.orders add column if not exists refund_reason text;
+alter table public.orders add column if not exists refunded_at timestamptz;
+alter table public.orders add column if not exists stock_deducted boolean not null default false;
+alter table public.orders drop constraint if exists orders_payment_status_check;
+alter table public.orders add constraint orders_payment_status_check
+  check (payment_status in ('pending', 'paid', 'failed', 'refunded'));
+
 create index if not exists idx_orders_ref_email on public.orders (upper(order_ref), lower(customer_email));
+create index if not exists idx_orders_customer_id on public.orders (customer_id);
 create index if not exists idx_orders_status_created on public.orders (fulfillment_status, created_at desc);
 
 create table if not exists public.order_items (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id) on delete cascade,
   product_id uuid references public.products(id) on delete set null,
+  variant_id text,
+  variant_label text,
   product_title text not null,
   product_sku text not null,
   image_url text not null default '',
@@ -170,12 +282,98 @@ create table if not exists public.order_items (
   quantity integer not null check (quantity > 0),
   line_total_ngn numeric(12, 2) not null check (line_total_ngn >= 0)
 );
+alter table public.order_items add column if not exists variant_id text;
+alter table public.order_items add column if not exists variant_label text;
 
--- Updated-at trigger helper
+-- 8. Reviews, Guides, FAQs, Quotes, Claims, Newsletter, Audit Logs
+create table if not exists public.product_reviews (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products(id) on delete cascade,
+  author_name text not null,
+  author_email text not null,
+  rating integer not null check (rating between 1 and 5),
+  title text not null default '',
+  body text not null,
+  verified_purchase boolean not null default false,
+  approved boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.solar_guides (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  tag text not null default 'Solar Guide',
+  title text not null,
+  excerpt text not null default '',
+  content text not null,
+  cover_image_url text not null default '',
+  read_time_minutes integer not null default 4,
+  published boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.faqs (
+  id uuid primary key default gen_random_uuid(),
+  category text not null default 'General',
+  question text not null,
+  answer text not null,
+  sort_order integer not null default 1,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.bulk_quotes (
+  id uuid primary key default gen_random_uuid(),
+  company_name text not null default '',
+  contact_name text not null,
+  email text not null,
+  phone text not null,
+  country_code text not null default 'NG',
+  items_needed text not null,
+  estimated_quantity text not null default '',
+  budget_range text not null default '',
+  status text not null default 'new' check (status in ('new', 'contacted', 'quoted', 'closed')),
+  staff_notes text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.support_claims (
+  id uuid primary key default gen_random_uuid(),
+  order_ref text not null,
+  customer_name text not null,
+  customer_email text not null,
+  claim_type text not null check (claim_type in ('cancellation', 'return', 'damaged', 'warranty')),
+  description text not null,
+  photo_url text not null default '',
+  status text not null default 'open' check (status in ('open', 'reviewing', 'resolved', 'rejected')),
+  staff_notes text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.newsletter_subscribers (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  source text not null default 'footer',
+  subscribed boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  actor_email text not null,
+  action text not null,
+  entity_type text not null,
+  entity_ref text not null default '',
+  details text not null default '',
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================================
+-- Triggers & Atomic Helper RPCs
+-- ============================================================================
+
 create or replace function public.set_updated_at()
-returns trigger
-language plpgsql
-as $$
+returns trigger language plpgsql as $$
 begin
   new.updated_at = now();
   return new;
@@ -183,31 +381,134 @@ end;
 $$;
 
 drop trigger if exists trg_staff_updated_at on public.staff_profiles;
-create trigger trg_staff_updated_at before update on public.staff_profiles
-  for each row execute function public.set_updated_at();
-
+create trigger trg_staff_updated_at before update on public.staff_profiles for each row execute function public.set_updated_at();
 drop trigger if exists trg_settings_updated_at on public.store_settings;
-create trigger trg_settings_updated_at before update on public.store_settings
-  for each row execute function public.set_updated_at();
-
+create trigger trg_settings_updated_at before update on public.store_settings for each row execute function public.set_updated_at();
 drop trigger if exists trg_countries_updated_at on public.shipping_countries;
-create trigger trg_countries_updated_at before update on public.shipping_countries
-  for each row execute function public.set_updated_at();
-
+create trigger trg_countries_updated_at before update on public.shipping_countries for each row execute function public.set_updated_at();
 drop trigger if exists trg_products_updated_at on public.products;
-create trigger trg_products_updated_at before update on public.products
-  for each row execute function public.set_updated_at();
-
+create trigger trg_products_updated_at before update on public.products for each row execute function public.set_updated_at();
 drop trigger if exists trg_orders_updated_at on public.orders;
-create trigger trg_orders_updated_at before update on public.orders
-  for each row execute function public.set_updated_at();
+create trigger trg_orders_updated_at before update on public.orders for each row execute function public.set_updated_at();
+drop trigger if exists trg_customer_updated_at on public.customer_profiles;
+create trigger trg_customer_updated_at before update on public.customer_profiles for each row execute function public.set_updated_at();
 
--- Safe Public Order Tracking RPC (prevents exposing other customers' orders)
+-- Atomic, idempotent stock deduction when an order is paid
+create or replace function public.decrement_order_stock(p_order_id uuid)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_already boolean;
+  v_discount_code text;
+  v_item record;
+begin
+  select stock_deducted, discount_code into v_already, v_discount_code
+  from public.orders where id = p_order_id for update;
+
+  if not found or v_already = true then
+    return false;
+  end if;
+
+  for v_item in
+    select product_id, quantity from public.order_items where order_id = p_order_id and product_id is not null
+  loop
+    update public.products
+    set stock_quantity = greatest(0, stock_quantity - v_item.quantity)
+    where id = v_item.product_id;
+  end loop;
+
+  if v_discount_code is not null and v_discount_code <> '' then
+    update public.promo_codes
+    set uses_count = uses_count + 1
+    where upper(code) = upper(v_discount_code);
+  end if;
+
+  update public.orders set stock_deducted = true where id = p_order_id;
+  return true;
+end;
+$$;
+
+-- Staff restock RPC on cancellation/refund
+create or replace function public.restock_order_items(p_order_id uuid)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_deducted boolean;
+  v_item record;
+begin
+  if not public.is_active_staff() then
+    raise exception 'Staff access required';
+  end if;
+
+  select stock_deducted into v_deducted from public.orders where id = p_order_id for update;
+  if not found or v_deducted = false then
+    return false;
+  end if;
+
+  for v_item in
+    select product_id, quantity from public.order_items where order_id = p_order_id and product_id is not null
+  loop
+    update public.products set stock_quantity = stock_quantity + v_item.quantity where id = v_item.product_id;
+  end loop;
+
+  update public.orders set stock_deducted = false where id = p_order_id;
+  return true;
+end;
+$$;
+
+grant execute on function public.restock_order_items(uuid) to authenticated;
+
+-- Public Promo Code validator (safe, read-only)
+create or replace function public.validate_promo_code(p_code text, p_subtotal_ngn numeric)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_promo public.promo_codes%rowtype;
+  v_discount numeric := 0;
+begin
+  select * into v_promo
+  from public.promo_codes
+  where upper(code) = upper(trim(p_code)) and active = true
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('valid', false, 'error', 'Promo code not found.');
+  end if;
+  if v_promo.expires_at is not null and v_promo.expires_at < current_date then
+    return jsonb_build_object('valid', false, 'error', 'This promo code has expired.');
+  end if;
+  if v_promo.max_uses is not null and v_promo.uses_count >= v_promo.max_uses then
+    return jsonb_build_object('valid', false, 'error', 'This promo code has reached its usage limit.');
+  end if;
+  if p_subtotal_ngn < v_promo.min_order_ngn then
+    return jsonb_build_object('valid', false, 'error', 'Order subtotal does not meet the minimum for this code.');
+  end if;
+
+  if v_promo.discount_type = 'percent' then
+    v_discount := least(p_subtotal_ngn, round(p_subtotal_ngn * (v_promo.discount_value / 100.0)));
+  else
+    v_discount := least(p_subtotal_ngn, v_promo.discount_value);
+  end if;
+
+  return jsonb_build_object(
+    'valid', true,
+    'code', v_promo.code,
+    'discount_type', v_promo.discount_type,
+    'discount_value', v_promo.discount_value,
+    'discount_ngn', v_discount,
+    'description', v_promo.description
+  );
+end;
+$$;
+grant execute on function public.validate_promo_code(text, numeric) to anon, authenticated;
+
+-- Public safe Order Tracking RPC
 create or replace function public.lookup_order(p_order_ref text, p_email text)
 returns jsonb
-language plpgsql
-security definer
-set search_path = public
+language plpgsql security definer set search_path = public
 as $$
 declare
   v_order public.orders%rowtype;
@@ -219,32 +520,39 @@ begin
     and lower(customer_email) = lower(trim(p_email))
   limit 1;
 
-  if not found then
-    return null;
-  end if;
+  if not found then return null; end if;
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'product_title', product_title,
+    'variant_label', variant_label,
     'quantity', quantity,
     'unit_price_ngn', unit_price_ngn,
     'line_total_ngn', line_total_ngn,
     'image_url', image_url
   )), '[]'::jsonb)
   into v_items
-  from public.order_items
-  where order_id = v_order.id;
+  from public.order_items where order_id = v_order.id;
 
   return jsonb_build_object(
     'order_ref', v_order.order_ref,
     'country_code', v_order.country_code,
     'state_region', v_order.state_region,
+    'lga_district', v_order.lga_district,
+    'digital_address', v_order.digital_address,
     'currency_paid', v_order.currency_paid,
     'subtotal_ngn', v_order.subtotal_ngn,
+    'discount_code', v_order.discount_code,
+    'discount_ngn', v_order.discount_ngn,
     'shipping_fee_ngn', v_order.shipping_fee_ngn,
+    'tax_ngn', v_order.tax_ngn,
     'total_ngn', v_order.total_ngn,
     'total_charged', v_order.total_charged,
+    'payment_method', v_order.payment_method,
     'payment_status', v_order.payment_status,
     'fulfillment_status', v_order.fulfillment_status,
+    'refund_status', v_order.refund_status,
+    'refund_amount_ngn', v_order.refund_amount_ngn,
+    'refund_reason', v_order.refund_reason,
     'carrier_name', v_order.carrier_name,
     'tracking_number', v_order.tracking_number,
     'created_at', v_order.created_at,
@@ -252,288 +560,160 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.lookup_order(text, text) to anon, authenticated;
 
 -- ============================================================================
--- Row Level Security (RLS) Policies
+-- RLS Policies & Explicit Grants
 -- ============================================================================
 
 alter table public.staff_profiles enable row level security;
 alter table public.store_settings enable row level security;
 alter table public.shipping_countries enable row level security;
+alter table public.shipping_zone_rates enable row level security;
 alter table public.products enable row level security;
+alter table public.customer_profiles enable row level security;
+alter table public.customer_wishlist enable row level security;
+alter table public.promo_codes enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
-
--- Staff profiles: users read their own row directly; admins manage writes
-drop policy if exists "staff_read_own_profile" on public.staff_profiles;
-create policy "staff_read_own_profile" on public.staff_profiles
-  for select to authenticated
-  using (id = auth.uid());
-
-drop policy if exists "admin_manage_staff" on public.staff_profiles;
-drop policy if exists "admin_insert_staff" on public.staff_profiles;
-create policy "admin_insert_staff" on public.staff_profiles
-  for insert to authenticated
-  with check (public.is_active_admin());
-
-drop policy if exists "admin_update_staff" on public.staff_profiles;
-create policy "admin_update_staff" on public.staff_profiles
-  for update to authenticated
-  using (public.is_active_admin())
-  with check (public.is_active_admin());
-
-drop policy if exists "admin_delete_staff" on public.staff_profiles;
-create policy "admin_delete_staff" on public.staff_profiles
-  for delete to authenticated
-  using (public.is_active_admin());
+alter table public.product_reviews enable row level security;
+alter table public.solar_guides enable row level security;
+alter table public.faqs enable row level security;
+alter table public.bulk_quotes enable row level security;
+alter table public.support_claims enable row level security;
+alter table public.newsletter_subscribers enable row level security;
+alter table public.audit_logs enable row level security;
 
 grant usage on schema public to anon, authenticated;
+grant select on public.store_settings, public.shipping_countries, public.shipping_zone_rates, public.products, public.product_reviews, public.solar_guides, public.faqs to anon, authenticated;
+grant insert on public.product_reviews, public.bulk_quotes, public.support_claims, public.newsletter_subscribers to anon, authenticated;
+grant select, insert, update, delete on public.customer_profiles, public.customer_wishlist to authenticated;
 grant select on public.staff_profiles to authenticated;
-grant select on public.store_settings, public.shipping_countries, public.products to anon, authenticated;
-grant select, insert, update, delete on public.products, public.shipping_countries, public.orders, public.order_items, public.staff_profiles to authenticated;
+grant select, insert, update, delete on public.products, public.shipping_countries, public.shipping_zone_rates, public.orders, public.order_items, public.promo_codes, public.product_reviews, public.solar_guides, public.faqs, public.bulk_quotes, public.support_claims, public.newsletter_subscribers, public.audit_logs, public.staff_profiles to authenticated;
 grant update on public.store_settings to authenticated;
 
--- Store settings: public read, staff update
+-- Staff policies
+drop policy if exists "staff_read_own_profile" on public.staff_profiles;
+create policy "staff_read_own_profile" on public.staff_profiles for select to authenticated using (id = auth.uid());
+drop policy if exists "admin_insert_staff" on public.staff_profiles;
+create policy "admin_insert_staff" on public.staff_profiles for insert to authenticated with check (public.is_active_admin());
+drop policy if exists "admin_update_staff" on public.staff_profiles;
+create policy "admin_update_staff" on public.staff_profiles for update to authenticated using (public.is_active_admin()) with check (public.is_active_admin());
+drop policy if exists "admin_delete_staff" on public.staff_profiles;
+create policy "admin_delete_staff" on public.staff_profiles for delete to authenticated using (public.is_active_admin());
+
+-- Store settings
 drop policy if exists "public_read_store_settings" on public.store_settings;
-create policy "public_read_store_settings" on public.store_settings
-  for select to anon, authenticated
-  using (true);
-
+create policy "public_read_store_settings" on public.store_settings for select to anon, authenticated using (true);
 drop policy if exists "staff_update_store_settings" on public.store_settings;
-create policy "staff_update_store_settings" on public.store_settings
-  for update to authenticated
-  using (public.is_active_staff())
-  with check (public.is_active_staff());
+create policy "staff_update_store_settings" on public.store_settings for update to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
--- Shipping countries: public reads active countries, staff manages all
+-- Countries & zones
 drop policy if exists "public_read_active_countries" on public.shipping_countries;
-create policy "public_read_active_countries" on public.shipping_countries
-  for select to anon, authenticated
-  using (active = true or public.is_active_staff());
-
+create policy "public_read_active_countries" on public.shipping_countries for select to anon, authenticated using (active = true or public.is_active_staff());
 drop policy if exists "staff_manage_countries" on public.shipping_countries;
-create policy "staff_manage_countries" on public.shipping_countries
-  for all to authenticated
-  using (public.is_active_staff())
-  with check (public.is_active_staff());
+create policy "staff_manage_countries" on public.shipping_countries for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
--- Products: public reads active products, staff manages all
+drop policy if exists "public_read_active_zones" on public.shipping_zone_rates;
+create policy "public_read_active_zones" on public.shipping_zone_rates for select to anon, authenticated using (active = true or public.is_active_staff());
+drop policy if exists "staff_manage_zones" on public.shipping_zone_rates;
+create policy "staff_manage_zones" on public.shipping_zone_rates for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+-- Products
 drop policy if exists "public_read_active_products" on public.products;
-create policy "public_read_active_products" on public.products
-  for select to anon, authenticated
-  using (active = true or public.is_active_staff());
-
+create policy "public_read_active_products" on public.products for select to anon, authenticated using (active = true or public.is_active_staff());
 drop policy if exists "staff_manage_products" on public.products;
-create policy "staff_manage_products" on public.products
-  for all to authenticated
-  using (public.is_active_staff())
-  with check (public.is_active_staff());
+create policy "staff_manage_products" on public.products for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
--- Orders: staff reads/updates; inserts happen strictly via Edge Function (service role)
+-- Customer profiles & wishlist
+drop policy if exists "customer_manage_own_profile" on public.customer_profiles;
+create policy "customer_manage_own_profile" on public.customer_profiles for all to authenticated using (id = auth.uid()) with check (id = auth.uid());
+drop policy if exists "customer_manage_own_wishlist" on public.customer_wishlist;
+create policy "customer_manage_own_wishlist" on public.customer_wishlist for all to authenticated using (customer_id = auth.uid()) with check (customer_id = auth.uid());
+
+-- Promo codes (staff manages; public uses validate_promo_code RPC)
+drop policy if exists "staff_manage_promos" on public.promo_codes;
+create policy "staff_manage_promos" on public.promo_codes for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+-- Orders (customers read own orders; staff reads/updates all)
 drop policy if exists "staff_read_orders" on public.orders;
-create policy "staff_read_orders" on public.orders
-  for select to authenticated
-  using (public.is_active_staff());
-
+create policy "staff_read_orders" on public.orders for select to authenticated using (public.is_active_staff() or customer_id = auth.uid());
 drop policy if exists "staff_update_orders" on public.orders;
-create policy "staff_update_orders" on public.orders
-  for update to authenticated
-  using (public.is_active_staff())
-  with check (public.is_active_staff());
-
+create policy "staff_update_orders" on public.orders for update to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 drop policy if exists "staff_read_order_items" on public.order_items;
-create policy "staff_read_order_items" on public.order_items
-  for select to authenticated
-  using (public.is_active_staff());
+create policy "staff_read_order_items" on public.order_items for select to authenticated using (
+  public.is_active_staff() or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
+);
 
--- ============================================================================
--- Storage Bucket for Product Images (run once)
--- ============================================================================
+-- Reviews
+drop policy if exists "public_read_approved_reviews" on public.product_reviews;
+create policy "public_read_approved_reviews" on public.product_reviews for select to anon, authenticated using (approved = true or public.is_active_staff());
+drop policy if exists "public_insert_reviews" on public.product_reviews;
+create policy "public_insert_reviews" on public.product_reviews for insert to anon, authenticated with check (rating between 1 and 5);
+drop policy if exists "staff_manage_reviews" on public.product_reviews;
+create policy "staff_manage_reviews" on public.product_reviews for update to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+drop policy if exists "staff_delete_reviews" on public.product_reviews;
+create policy "staff_delete_reviews" on public.product_reviews for delete to authenticated using (public.is_active_staff());
 
-insert into storage.buckets (id, name, public)
-values ('product-images', 'product-images', true)
-on conflict (id) do nothing;
+-- Guides & FAQs
+drop policy if exists "public_read_guides" on public.solar_guides;
+create policy "public_read_guides" on public.solar_guides for select to anon, authenticated using (published = true or public.is_active_staff());
+drop policy if exists "staff_manage_guides" on public.solar_guides;
+create policy "staff_manage_guides" on public.solar_guides for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
+drop policy if exists "public_read_faqs" on public.faqs;
+create policy "public_read_faqs" on public.faqs for select to anon, authenticated using (active = true or public.is_active_staff());
+drop policy if exists "staff_manage_faqs" on public.faqs;
+create policy "staff_manage_faqs" on public.faqs for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+-- Quotes, Claims, Newsletter, Audit Logs
+drop policy if exists "public_submit_quotes" on public.bulk_quotes;
+create policy "public_submit_quotes" on public.bulk_quotes for insert to anon, authenticated with check (true);
+drop policy if exists "staff_manage_quotes" on public.bulk_quotes;
+create policy "staff_manage_quotes" on public.bulk_quotes for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+drop policy if exists "public_submit_claims" on public.support_claims;
+create policy "public_submit_claims" on public.support_claims for insert to anon, authenticated with check (true);
+drop policy if exists "staff_manage_claims" on public.support_claims;
+create policy "staff_manage_claims" on public.support_claims for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+drop policy if exists "public_subscribe_newsletter" on public.newsletter_subscribers;
+create policy "public_subscribe_newsletter" on public.newsletter_subscribers for insert to anon, authenticated with check (true);
+drop policy if exists "staff_manage_newsletter" on public.newsletter_subscribers;
+create policy "staff_manage_newsletter" on public.newsletter_subscribers for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+drop policy if exists "staff_read_insert_audit" on public.audit_logs;
+create policy "staff_read_insert_audit" on public.audit_logs for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
+
+-- Storage Bucket
+insert into storage.buckets (id, name, public) values ('product-images', 'product-images', true) on conflict (id) do nothing;
 drop policy if exists "public_view_product_images" on storage.objects;
-create policy "public_view_product_images" on storage.objects
-  for select to anon, authenticated
-  using (bucket_id = 'product-images');
-
+create policy "public_view_product_images" on storage.objects for select to anon, authenticated using (bucket_id = 'product-images');
 drop policy if exists "staff_upload_product_images" on storage.objects;
-create policy "staff_upload_product_images" on storage.objects
-  for insert to authenticated
-  with check (bucket_id = 'product-images' and public.is_active_staff());
-
+create policy "staff_upload_product_images" on storage.objects for insert to authenticated with check (bucket_id = 'product-images' and public.is_active_staff());
 drop policy if exists "staff_update_product_images" on storage.objects;
-create policy "staff_update_product_images" on storage.objects
-  for update to authenticated
-  using (bucket_id = 'product-images' and public.is_active_staff());
-
+create policy "staff_update_product_images" on storage.objects for update to authenticated using (bucket_id = 'product-images' and public.is_active_staff());
 drop policy if exists "staff_delete_product_images" on storage.objects;
-create policy "staff_delete_product_images" on storage.objects
-  for delete to authenticated
-  using (bucket_id = 'product-images' and public.is_active_staff());
+create policy "staff_delete_product_images" on storage.objects for delete to authenticated using (bucket_id = 'product-images' and public.is_active_staff());
 
--- ============================================================================
--- Initial Seed Data (Classynt Energy / formerly JeoHelios)
--- ============================================================================
-
-insert into public.store_settings (id)
-values (1)
-on conflict (id) do nothing;
-
-insert into public.shipping_countries (iso_code, name, currency_code, regions, base_fee_ngn, estimated_days, carrier_name, active, sort_order)
+-- Seed Countries
+insert into public.shipping_countries (iso_code, name, currency_code, dial_code, regions, base_fee_ngn, estimated_days, carrier_name, active, sort_order)
 values
-  (
-    'NG',
-    'Nigeria',
-    'NGN',
-    '["Lagos","Abuja (FCT)","Rivers","Oyo","Ogun","Kano","Enugu","Delta","Anambra","Kaduna","Edo","Akwa Ibom","Kwara","Ondo","Osun"]'::jsonb,
-    6500,
-    '2–4 business days',
-    'GIG Logistics',
-    true,
-    1
-  ),
-  (
-    'GH',
-    'Ghana',
-    'GHS',
-    '["Greater Accra","Ashanti","Western","Eastern","Central","Northern","Volta","Bono","Upper East","Upper West"]'::jsonb,
-    24000,
-    '4–7 business days',
-    'GIG Logistics',
-    true,
-    2
-  )
+  ('NG', 'Nigeria', 'NGN', '+234', '["Lagos","Abuja (FCT)","Rivers","Oyo","Ogun","Kano","Enugu","Delta","Anambra","Kaduna","Edo","Akwa Ibom","Kwara","Ondo","Osun"]'::jsonb, 6500, '2–4 business days', 'GIG Logistics', true, 1),
+  ('GH', 'Ghana', 'GHS', '+233', '["Greater Accra","Ashanti","Western","Eastern","Central","Northern","Volta","Bono","Upper East","Upper West"]'::jsonb, 24000, '4–7 business days', 'GIG Logistics', true, 2)
 on conflict (iso_code) do nothing;
 
+-- Seed Starter Promo
+insert into public.promo_codes (code, description, discount_type, discount_value, min_order_ngn, max_uses, active)
+values
+  ('WELCOME10', '10% off your first Classynt Energy order.', 'percent', 10, 30000, 500, true),
+  ('SOLAR5000', '₦5,000 off orders above ₦150,000.', 'fixed_ngn', 5000, 150000, 200, true)
+on conflict (code) do nothing;
+
+-- Seed Starter Solar Power Bank product alongside existing catalog
 insert into public.products (slug, sku, title, short_tagline, category, description, specs, price_ngn, compare_at_price_ngn, stock_quantity, featured, active, image_url)
 values
-  (
-    'solarbreeze-18-stand-fan',
-    'CE-FAN-18',
-    'SolarBreeze 18″ Stand Fan',
-    'Brushless pedestal fan with monocrystalline solar panel & LED bulbs.',
-    'solar_fans',
-    'Engineered for silent, all-night cooling through power outages. Pairs a high-efficiency brushless motor and deep-cycle lithium battery with a weatherproof 20W solar panel and dual auxiliary LED bulbs.',
-    '[{"label":"Blade Size","value":"18 inch, 5-blade"},{"label":"Battery Runtime","value":"Up to 18 hours"},{"label":"Solar Input","value":"20W Monocrystalline panel"},{"label":"Charging","value":"Solar + AC dual charge"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    239999,
-    478000,
-    28,
-    true,
-    true,
-    ''
-  ),
-  (
-    'solarbreeze-12-table-fan',
-    'CE-FAN-12',
-    'SolarBreeze 12″ Table Fan',
-    'Compact rechargeable desk and bedside airflow with integrated solar top.',
-    'solar_fans',
-    'Sized for home offices, dorms, and calm bedroom nights. The compact steel cage tilts smoothly and includes USB phone charging straight from the built-in battery bank.',
-    '[{"label":"Blade Size","value":"12 inch compact"},{"label":"Battery Runtime","value":"Up to 14 hours"},{"label":"USB Output","value":"5V / 2A device charging"},{"label":"Noise Floor","value":"34 dB quiet mode"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    179999,
-    199999,
-    19,
-    false,
-    true,
-    ''
-  ),
-  (
-    'solarlink-30w-outdoor-router',
-    'CE-RTR-30W',
-    'SolarLink 30W Outdoor 4G Router',
-    'Long-range IP66 weatherproof solar WiFi station for homes & sites.',
-    'routers',
-    'Built to stay online continuously without grid electricity. Ideal for compounds, farms, remote offices, and CCTV setups across Nigeria and Ghana using any 4G SIM card.',
-    '[{"label":"Solar Panel","value":"30W high-yield array"},{"label":"Weather Rating","value":"IP66 sealed enclosure"},{"label":"SIM Support","value":"Dual-band 4G LTE unlocked"},{"label":"Coverage","value":"Up to 120m open range"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    549999,
-    null,
-    11,
-    true,
-    true,
-    ''
-  ),
-  (
-    'solarlink-60m-outdoor-router',
-    'CE-RTR-60M',
-    'SolarLink 60M Outdoor 4G Router',
-    'Balanced range outdoor solar router with internal lithium reserve.',
-    'routers',
-    'Drop-in solar internet for residences, shops, and security gates. Delivers stable 4G WiFi through overcast days thanks to its oversized reserve pack and automatic wake scheduling.',
-    '[{"label":"Coverage","value":"Up to 60m open range"},{"label":"Battery Reserve","value":"4-day rainy autonomy"},{"label":"Mounting","value":"Pole & wall bracket included"},{"label":"Connected Devices","value":"Up to 24 clients"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    193900,
-    225000,
-    24,
-    false,
-    true,
-    ''
-  ),
-  (
-    'solarlink-ep-sr300-wifi6',
-    'CE-RTR-SR300',
-    'SolarLink EP-SR300 WiFi 6 Router',
-    'Next-gen solar 4G WiFi 6 throughput in a clean weather-sealed shell.',
-    'routers',
-    'Fast, low-latency connectivity powered directly by sunlight. Combines WiFi 6 multi-device efficiency with plug-and-play solar charging for modern remote workspaces.',
-    '[{"label":"Wireless Standard","value":"WiFi 6 (802.11ax) + 4G"},{"label":"Weather Rating","value":"IP65 outdoor shell"},{"label":"Power Supply","value":"Integrated tilt solar panel"},{"label":"Peak Devices","value":"Up to 32 simultaneous"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    173000,
-    null,
-    31,
-    true,
-    true,
-    ''
-  ),
-  (
-    'solarbeat-fs132-speaker',
-    'CE-SPK-FS132',
-    'SolarBeat FS-132 Speaker',
-    'Acoustic fabric wireless speaker topped with a recessed solar strip.',
-    'speakers',
-    'Warm, room-filling sound built to travel effortlessly from patio mornings to weekend trips. Top up directly from sunlight or USB-C whenever you need extra listening hours.',
-    '[{"label":"Playback Time","value":"Up to 20 hours"},{"label":"Charging","value":"Solar panel + USB-C"},{"label":"Connectivity","value":"Bluetooth 5.3 + Aux"},{"label":"Build","value":"Woven fabric & aluminum"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    69999,
-    84000,
-    42,
-    true,
-    true,
-    ''
-  ),
-  (
-    'solarbeat-360-camping-speaker',
-    'CE-SPK-360',
-    'SolarBeat 360° Camping Speaker',
-    'Pocketable omnidirectional sound with trickle solar charging.',
-    'speakers',
-    'Compact, water-resistant, and balanced across 360 degrees. Clip it to a backpack or rest it on a terrace table for effortless ambient audio day and night.',
-    '[{"label":"Playback Time","value":"Up to 14 hours"},{"label":"Water Resistance","value":"IPX5 splash-resistant"},{"label":"Charging","value":"Integrated solar top + USB-C"},{"label":"Weight","value":"420g portable body"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    34999,
-    null,
-    55,
-    false,
-    true,
-    ''
-  ),
-  (
-    'lumicamp-power-bank-lamp',
-    'CE-LMP-LC01',
-    'LumiCamp Power Bank Lamp',
-    'Warm frosted lantern with knurled dimmer & emergency phone charging.',
-    'lighting',
-    'Calm, glare-free illumination for evenings indoors or outdoors. Features stepless brass dimming, a folding steel carry handle, built-in solar cell, and USB backup charging for phones.',
-    '[{"label":"Color Temperature","value":"2700K warm to 4500K neutral"},{"label":"Battery Runtime","value":"Up to 40 hours (low)"},{"label":"Power Bank","value":"10,000 mAh USB output"},{"label":"Charging","value":"Solar + USB-C fast charge"},{"label":"Warranty","value":"12 months"}]'::jsonb,
-    32924,
-    null,
-    64,
-    true,
-    true,
-    ''
-  )
+  ('heliosbank-30000-solar-power-bank', 'CE-PWB-30K', 'HeliosBank 30,000mAh Solar Power Bank', 'Rugged PD fast-charge power bank with foldable solar boost & torch.', 'power_banks', 'Keep phones, tablets, and MiFi routers powered through blackouts and long travel days. Built with lithium-polymer safety cells, 22.5W USB-C fast charging, triple output ports, and emergency LED floodlight.', '[{"label":"Capacity","value":"30,000 mAh Li-Polymer"},{"label":"Fast Charging","value":"22.5W USB-C PD + dual USB-A"},{"label":"Solar Input","value":"Monocrystalline trickle panel"},{"label":"Warranty","value":"12 months"}]'::jsonb, 58500, 72000, 36, true, true, '')
 on conflict (sku) do nothing;
 
--- After creating your first staff user in Supabase Auth -> Users, grant admin access:
--- insert into public.staff_profiles (id, email, full_name, role)
--- values ('<AUTH_USER_UUID>', 'you@classyntenergy.com', 'Owner Name', 'admin');
+notify pgrst, 'reload schema';

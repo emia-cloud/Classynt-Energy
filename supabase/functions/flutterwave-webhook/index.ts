@@ -1,6 +1,6 @@
 // Supabase Edge Function: flutterwave-webhook
-// Deploy: supabase functions deploy flutterwave-webhook --no-verify-jwt
-// Secret required: supabase secrets set FLUTTERWAVE_WEBHOOK_HASH=<your-hash>
+// Turn OFF "Verify JWT" in Edge Function settings for this webhook.
+// Secrets: FLUTTERWAVE_WEBHOOK_HASH, FLUTTERWAVE_SECRET_KEY, (optional) RESEND_API_KEY, RESEND_FROM_EMAIL
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
@@ -51,7 +51,6 @@ serve(async (req) => {
       return new Response("OK", { status: 200 });
     }
 
-    // Re-verify directly with Flutterwave API before mutating order state
     const verifyRes = await fetch(
       `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(txId))}/verify`,
       { headers: { Authorization: `Bearer ${flwSecretKey}` } },
@@ -74,6 +73,31 @@ serve(async (req) => {
           flw_transaction_id: String(tx.id),
         })
         .eq("id", order.id);
+
+      // Atomic, idempotent stock deduction + promo usage count increment
+      await supabase.rpc("decrement_order_stock", { p_order_id: order.id });
+
+      const resendKey = Deno.env.get("RESEND_API_KEY");
+      const fromEmail = Deno.env.get("RESEND_FROM_EMAIL") ?? "orders@energy.classynt.com";
+      if (resendKey) {
+        try {
+          await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from: fromEmail,
+              to: [String(order.customer_email)],
+              subject: `Order confirmed — ${order.order_ref}`,
+              html: `<p>Hi ${String(order.customer_name)},</p><p>Your payment for order <strong>${String(order.order_ref)}</strong> has been received. Total: <strong>${String(order.currency_paid)} ${String(order.total_charged)}</strong>.</p>`,
+            }),
+          });
+        } catch {
+          // ignore email errors
+        }
+      }
     }
 
     return new Response("OK", { status: 200 });

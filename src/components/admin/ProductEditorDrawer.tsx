@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
-import type { Product, ProductCategory, ProductSpec } from '../../types';
+import type { Product, ProductCategory, ProductSpec, ProductVariant } from '../../types';
 import { CATEGORY_OPTIONS, isSafeMediaUrl, slugify } from '../../lib/format';
 import { saveProduct, uploadProductImage } from '../../lib/dataService';
 import { ProductImage } from '../ProductImage';
@@ -33,6 +33,15 @@ export function ProductEditorDrawer({
   const [featured, setFeatured] = useState(product?.featured ?? false);
   const [active, setActive] = useState(product?.active ?? true);
   const [imageUrl, setImageUrl] = useState(product?.imageUrl ?? '');
+  const [galleryUrls, setGalleryUrls] = useState<string[]>(
+    product?.galleryUrls?.length
+      ? product.galleryUrls
+      : product?.imageUrl
+        ? [product.imageUrl]
+        : [],
+  );
+  const [newGalleryUrl, setNewGalleryUrl] = useState('');
+  const [variants, setVariants] = useState<ProductVariant[]>(product?.variants ?? []);
   const [specs, setSpecs] = useState<ProductSpec[]>(
     product?.specs?.length ? product.specs : [{ label: 'Warranty', value: '12 months' }],
   );
@@ -41,7 +50,7 @@ export function ProductEditorDrawer({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>, addToGallery = false) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
@@ -52,7 +61,13 @@ export function ProductEditorDrawer({
     setUploading(true);
     try {
       const url = await uploadProductImage(file);
-      setImageUrl(url);
+      if (addToGallery) {
+        setGalleryUrls((prev) => [...prev, url]);
+        if (!imageUrl) setImageUrl(url);
+      } else {
+        setImageUrl(url);
+        setGalleryUrls((prev) => (prev.includes(url) ? prev : [url, ...prev]));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Image upload failed.');
     } finally {
@@ -60,8 +75,29 @@ export function ProductEditorDrawer({
     }
   };
 
+  const handleAddGalleryUrl = () => {
+    const trimmed = newGalleryUrl.trim();
+    if (!trimmed) return;
+    if (!isSafeMediaUrl(trimmed)) {
+      setError('Gallery image URL must start with https:// or /.');
+      return;
+    }
+    setError(null);
+    setGalleryUrls((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+    if (!imageUrl) setImageUrl(trimmed);
+    setNewGalleryUrl('');
+  };
+
   const handleSpecChange = (index: number, field: 'label' | 'value', val: string) => {
     setSpecs((prev) => prev.map((spec, i) => (i === index ? { ...spec, [field]: val } : spec)));
+  };
+
+  const handleVariantChange = (
+    index: number,
+    field: keyof ProductVariant,
+    val: string | number,
+  ) => {
+    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, [field]: val } : v)));
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -89,6 +125,11 @@ export function ProductEditorDrawer({
       return;
     }
 
+    const finalMain = imageUrl.trim() || galleryUrls[0] || '';
+    const finalGallery = finalMain
+      ? [finalMain, ...galleryUrls.filter((u) => u !== finalMain)]
+      : galleryUrls;
+
     setSaving(true);
     try {
       const saved = await saveProduct({
@@ -105,7 +146,9 @@ export function ProductEditorDrawer({
         stockQuantity: Math.floor(parsedStock),
         featured,
         active,
-        imageUrl: imageUrl.trim(),
+        imageUrl: finalMain,
+        galleryUrls: finalGallery,
+        variants: variants.filter((v) => v.label.trim()),
         imagePosition: product?.imagePosition,
       });
       onSaved(saved);
@@ -123,54 +166,125 @@ export function ProductEditorDrawer({
       aria-modal="true"
       aria-label={isNew ? 'Add product' : `Edit ${product.title}`}
     >
-      <div className="fixed inset-0 bg-[#121417]/35" onClick={onClose} aria-hidden="true" />
-      <aside className="relative flex h-full w-full max-w-xl flex-col bg-[#FFFFFF] shadow-2xl animate-drawer-in">
-        <div className="flex items-center justify-between border-b border-[#E4E6E3] px-6 py-4">
-          <h2 className="font-display text-lg font-semibold text-[#121417]">
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-xs" onClick={onClose} aria-hidden="true" />
+      <aside className="relative flex h-full w-full max-w-2xl flex-col bg-surface text-ink shadow-2xl animate-drawer-in">
+        <div className="flex items-center justify-between border-b border-line px-6 py-4">
+          <h2 className="font-display text-lg font-semibold text-ink">
             {isNew ? 'Add Product' : 'Edit Product'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close editor"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-[#3B4046] hover:bg-[#F2F3F2] cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-ink-secondary hover:bg-well cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
             {error && (
-              <p className="rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-4 py-2.5 text-sm text-[#B91C1C]">
+              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-600 dark:text-rose-400">
                 {error}
               </p>
             )}
 
-            {/* Image Upload & Preview */}
+            {/* Main Image */}
             <div className="flex items-center gap-4">
-              <div className="h-24 w-32 shrink-0 overflow-hidden rounded-xl border border-[#E4E6E3] bg-[#F2F3F2]">
+              <div className="h-24 w-32 shrink-0 overflow-hidden rounded-xl border border-line bg-well">
                 <ProductImage src={imageUrl} alt={title || 'Preview'} className="h-full w-full" />
               </div>
               <div className="flex-1 space-y-2">
-                <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-full border border-[#E4E6E3] px-4 py-1.5 text-xs font-medium text-[#121417] transition-colors hover:border-[#121417]">
+                <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink transition-colors hover:border-line-strong">
                   <Upload className="h-3.5 w-3.5" />
-                  <span>{uploading ? 'Uploading...' : 'Upload image'}</span>
-                  <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+                  <span>{uploading ? 'Uploading...' : 'Upload cover image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleFileChange(e, false)}
+                    className="hidden"
+                  />
                 </label>
                 <input
                   type="text"
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="Or paste image URL (https://...)"
-                  className="min-h-[38px] w-full rounded-lg border border-[#E4E6E3] px-3 text-xs text-[#121417] focus:border-[#121417] focus:outline-none"
+                  placeholder="Or paste cover image URL (https://...)"
+                  className="min-h-[38px] w-full rounded-lg border border-line bg-canvas px-3 text-xs text-ink focus:border-ink focus:outline-none"
                 />
+              </div>
+            </div>
+
+            {/* Multi-Image Gallery */}
+            <div className="rounded-2xl border border-line bg-well/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink">
+                  Product Gallery ({galleryUrls.length} images)
+                </span>
+                <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-accent hover:underline">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Upload extra photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleFileChange(e, true)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              {galleryUrls.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {galleryUrls.map((url, idx) => (
+                    <div
+                      key={`${url}-${idx}`}
+                      className={`group relative h-16 w-16 overflow-hidden rounded-xl border-2 ${
+                        url === imageUrl ? 'border-accent' : 'border-line'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl(url)}
+                        title="Set as cover image"
+                        className="h-full w-full cursor-pointer"
+                      >
+                        <ProductImage src={url} alt={`Gallery ${idx + 1}`} className="h-full w-full" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGalleryUrls((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label="Remove image"
+                        className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white opacity-90 hover:bg-rose-600 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="mt-3 flex gap-2">
+                <input
+                  type="text"
+                  value={newGalleryUrl}
+                  onChange={(e) => setNewGalleryUrl(e.target.value)}
+                  placeholder="Paste another image URL (https://...)"
+                  className="min-h-[36px] flex-1 rounded-lg border border-line bg-surface px-3 text-xs text-ink"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddGalleryUrl}
+                  className="min-h-[36px] rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                >
+                  Add
+                </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#3B4046]">Product title</label>
+                <label className="block text-xs font-medium text-ink-secondary">Product title</label>
                 <input
                   required
                   type="text"
@@ -180,27 +294,27 @@ export function ProductEditorDrawer({
                     if (isNew) setSlug(slugify(e.target.value));
                   }}
                   placeholder="SolarBreeze 18″ Stand Fan"
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] px-3.5 text-sm text-[#121417] focus:border-[#121417] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#3B4046]">SKU</label>
+                <label className="block text-xs font-medium text-ink-secondary">SKU</label>
                 <input
                   required
                   type="text"
                   value={sku}
                   onChange={(e) => setSku(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] px-3.5 font-mono text-sm uppercase text-[#121417] focus:border-[#121417] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-sm uppercase text-ink focus:border-ink focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#3B4046]">Category</label>
+                <label className="block text-xs font-medium text-ink-secondary">Category</label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ProductCategory)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] bg-[#FFFFFF] px-3.5 text-sm text-[#121417] focus:border-[#121417] focus:outline-none cursor-pointer"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none cursor-pointer"
                 >
                   {CATEGORY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -211,7 +325,7 @@ export function ProductEditorDrawer({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#3B4046]">Price (NGN)</label>
+                <label className="block text-xs font-medium text-ink-secondary">Base Price (NGN)</label>
                 <input
                   required
                   type="number"
@@ -219,13 +333,13 @@ export function ProductEditorDrawer({
                   step="1"
                   value={priceNgn}
                   onChange={(e) => setPriceNgn(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] px-3.5 font-mono text-sm text-[#121417] tabular-nums focus:border-[#121417] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-sm text-ink tabular-nums focus:border-ink focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#3B4046]">
-                  Compare-at price (optional)
+                <label className="block text-xs font-medium text-ink-secondary">
+                  Compare-at price (shows % OFF badge)
                 </label>
                 <input
                   type="number"
@@ -234,12 +348,12 @@ export function ProductEditorDrawer({
                   value={compareAtPriceNgn}
                   onChange={(e) => setCompareAtPriceNgn(e.target.value)}
                   placeholder="478000"
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] px-3.5 font-mono text-sm text-[#121417] tabular-nums focus:border-[#121417] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-sm text-ink tabular-nums focus:border-ink focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#3B4046]">Stock quantity</label>
+                <label className="block text-xs font-medium text-ink-secondary">Stock quantity</label>
                 <input
                   required
                   type="number"
@@ -247,50 +361,132 @@ export function ProductEditorDrawer({
                   step="1"
                   value={stockQuantity}
                   onChange={(e) => setStockQuantity(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] px-3.5 font-mono text-sm text-[#121417] tabular-nums focus:border-[#121417] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-sm text-ink tabular-nums focus:border-ink focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#3B4046]">URL slug</label>
+                <label className="block text-xs font-medium text-ink-secondary">URL slug</label>
                 <input
                   type="text"
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] px-3.5 font-mono text-xs text-[#121417] focus:border-[#121417] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-xs text-ink focus:border-ink focus:outline-none"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#3B4046]">Short tagline</label>
+                <label className="block text-xs font-medium text-ink-secondary">Short tagline</label>
                 <input
                   type="text"
                   value={shortTagline}
                   onChange={(e) => setShortTagline(e.target.value)}
                   placeholder="One concise sentence displayed on the product card"
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4E6E3] px-3.5 text-sm text-[#121417] focus:border-[#121417] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#3B4046]">Full description</label>
+                <label className="block text-xs font-medium text-ink-secondary">Full description</label>
                 <textarea
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#E4E6E3] px-3.5 py-2.5 text-sm text-[#121417] focus:border-[#121417] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Specifications */}
-            <div className="border-t border-[#E4E6E3] pt-4">
+            {/* Variants (e.g. colors, panel wattage, battery sizes) */}
+            <div className="border-t border-line pt-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#121417]">Specifications</span>
+                <div>
+                  <span className="text-xs font-semibold text-ink">Product Variants (optional)</span>
+                  <p className="text-[11px] text-muted">
+                    Options like colors, sizes, or solar panel wattage with price adjustment &amp; stock.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVariants((prev) => [
+                      ...prev,
+                      {
+                        id: `var-${crypto.randomUUID().slice(0, 6)}`,
+                        label: '',
+                        skuSuffix: '',
+                        priceDeltaNgn: 0,
+                        stockQuantity: 10,
+                      },
+                    ])
+                  }
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add variant</span>
+                </button>
+              </div>
+              {variants.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {variants.map((variant, idx) => (
+                    <div key={variant.id} className="grid grid-cols-12 items-center gap-2">
+                      <input
+                        type="text"
+                        value={variant.label}
+                        onChange={(e) => handleVariantChange(idx, 'label', e.target.value)}
+                        placeholder="Label (e.g. White + 20W)"
+                        className="col-span-5 min-h-[38px] rounded-lg border border-line bg-canvas px-2.5 text-xs text-ink"
+                      />
+                      <input
+                        type="text"
+                        value={variant.skuSuffix}
+                        onChange={(e) => handleVariantChange(idx, 'skuSuffix', e.target.value)}
+                        placeholder="SKU+"
+                        className="col-span-2 min-h-[38px] rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                      />
+                      <input
+                        type="number"
+                        value={variant.priceDeltaNgn}
+                        onChange={(e) =>
+                          handleVariantChange(idx, 'priceDeltaNgn', Number(e.target.value))
+                        }
+                        title="Price delta in NGN (+/-)"
+                        placeholder="+/- ₦"
+                        className="col-span-2 min-h-[38px] rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={variant.stockQuantity}
+                        onChange={(e) =>
+                          handleVariantChange(idx, 'stockQuantity', Number(e.target.value))
+                        }
+                        title="Stock"
+                        placeholder="Qty"
+                        className="col-span-2 min-h-[38px] rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label="Remove variant"
+                        className="col-span-1 flex h-9 items-center justify-center text-muted hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Specifications */}
+            <div className="border-t border-line pt-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-ink">Specifications</span>
                 <button
                   type="button"
                   onClick={() => setSpecs((prev) => [...prev, { label: '', value: '' }])}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#3B4046] hover:text-[#121417] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Add spec</span>
@@ -304,20 +500,20 @@ export function ProductEditorDrawer({
                       value={spec.label}
                       onChange={(e) => handleSpecChange(idx, 'label', e.target.value)}
                       placeholder="Label (e.g. Runtime)"
-                      className="min-h-[38px] w-2/5 rounded-lg border border-[#E4E6E3] px-3 text-xs text-[#121417]"
+                      className="min-h-[38px] w-2/5 rounded-lg border border-line bg-canvas px-3 text-xs text-ink"
                     />
                     <input
                       type="text"
                       value={spec.value}
                       onChange={(e) => handleSpecChange(idx, 'value', e.target.value)}
                       placeholder="Value (e.g. 18 hours)"
-                      className="min-h-[38px] flex-1 rounded-lg border border-[#E4E6E3] px-3 text-xs text-[#121417]"
+                      className="min-h-[38px] flex-1 rounded-lg border border-line bg-canvas px-3 text-xs text-ink"
                     />
                     <button
                       type="button"
                       onClick={() => setSpecs((prev) => prev.filter((_, i) => i !== idx))}
                       aria-label="Remove specification"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center text-[#5C6268] hover:text-[#B91C1C] cursor-pointer"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center text-muted hover:text-rose-600 cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -327,13 +523,13 @@ export function ProductEditorDrawer({
             </div>
 
             {/* Visibility toggles */}
-            <div className="flex flex-wrap gap-6 border-t border-[#E4E6E3] pt-4 text-sm">
+            <div className="flex flex-wrap gap-6 border-t border-line pt-4 text-sm">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={active}
                   onChange={(e) => setActive(e.target.checked)}
-                  className="h-4 w-4 accent-[#121417]"
+                  className="h-4 w-4 accent-accent"
                 />
                 <span>Published on storefront</span>
               </label>
@@ -342,14 +538,14 @@ export function ProductEditorDrawer({
                   type="checkbox"
                   checked={featured}
                   onChange={(e) => setFeatured(e.target.checked)}
-                  className="h-4 w-4 accent-[#121417]"
+                  className="h-4 w-4 accent-accent"
                 />
                 <span>Featured in top sort</span>
               </label>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t border-[#E4E6E3] px-6 py-4">
+          <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
             <div>
               {product && onDelete && (
                 confirmDelete ? (
@@ -359,14 +555,14 @@ export function ProductEditorDrawer({
                       onClick={async () => {
                         await onDelete(product.id);
                       }}
-                      className="min-h-[38px] rounded-full bg-[#B91C1C] px-3.5 text-xs font-medium text-white cursor-pointer"
+                      className="min-h-[38px] rounded-full bg-rose-600 px-3.5 text-xs font-medium text-white cursor-pointer"
                     >
                       Confirm delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="text-xs text-[#5C6268] cursor-pointer"
+                      className="text-xs text-muted cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -375,7 +571,7 @@ export function ProductEditorDrawer({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="text-xs font-medium text-[#B91C1C] hover:underline cursor-pointer"
+                    className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                   >
                     Delete product
                   </button>
@@ -387,14 +583,14 @@ export function ProductEditorDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] rounded-full border border-[#E4E6E3] px-5 text-xs font-medium text-[#3B4046] hover:border-[#121417] cursor-pointer"
+                className="min-h-[42px] rounded-full border border-line px-5 text-xs font-medium text-ink-secondary hover:border-line-strong cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[42px] rounded-full bg-[#121417] px-6 text-xs font-medium text-[#F8F9F8] hover:bg-[#2A2F35] disabled:opacity-50 cursor-pointer"
+                className="min-h-[42px] rounded-full bg-ink px-6 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 {saving ? 'Saving...' : isNew ? 'Create Product' : 'Save Changes'}
               </button>

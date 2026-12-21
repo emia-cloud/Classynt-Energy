@@ -1,17 +1,30 @@
-import type { Order, Product, ShippingCountry, StoreSettings } from '../types';
+import type {
+  BulkQuote,
+  FaqItem,
+  Order,
+  Product,
+  ProductReview,
+  PromoCode,
+  ShippingCountry,
+  ShippingZoneRate,
+  SolarGuide,
+  StoreSettings,
+  SupportClaim,
+} from '../types';
 
 export const HERO_IMAGE = '/src/assets/images/hero_solar_living_room_1797808477065.jpg';
 export const STORY_IMAGE = '/src/assets/images/story_solar_lifestyle_1797808476549.jpg';
 
-const IMG_FAN = '/src/assets/images/product_solar_fan_1797808475418.jpg';
-const IMG_ROUTER = '/src/assets/images/product_solar_router_1797808476784.jpg';
-const IMG_SPEAKER = '/src/assets/images/product_solar_speaker_1797808477395.jpg';
-const IMG_LAMP = '/src/assets/images/product_solar_lamp_1797808477362.jpg';
+export const IMG_FAN = '/src/assets/images/product_solar_fan_1797808475418.jpg';
+export const IMG_ROUTER = '/src/assets/images/product_solar_router_1797808476784.jpg';
+export const IMG_SPEAKER = '/src/assets/images/product_solar_speaker_1797808477395.jpg';
+export const IMG_LAMP = '/src/assets/images/product_solar_lamp_1797808477362.jpg';
 
 export const INITIAL_SETTINGS: StoreSettings = {
   brandName: 'Classynt Energy',
   formerBrandName: 'JeoHelios',
-  announcementText: 'Now delivering across Nigeria and Ghana via GIG Logistics.',
+  announcementText:
+    'Now delivering to Nigeria & Ghana via GIG Logistics · Secure checkout with Flutterwave.',
   showAnnouncement: true,
   ngnToGhsRate: 0.0098,
   freeShippingThresholdNgn: 450000,
@@ -22,16 +35,66 @@ export const INITIAL_SETTINGS: StoreSettings = {
   heroEyebrow: 'Classynt Energy · Formerly JeoHelios',
   heroHeadline: 'Quiet solar essentials built for everyday Africa.',
   heroSubtitle:
-    'Minimalist stand fans, outdoor 4G WiFi routers, wireless speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
+    'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, speakers, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
   heroCtaText: 'Shop the collection',
+  heroSlides: [
+    {
+      id: 'slide-1',
+      eyebrow: 'Classynt Energy · Formerly JeoHelios',
+      headline: 'Quiet solar essentials built for everyday Africa.',
+      subtitle:
+        'Minimalist stand fans, outdoor 4G WiFi routers, solar power banks, and backup lamps—shipped directly to Nigeria and Ghana via GIG Logistics.',
+      ctaText: 'Shop the collection',
+      secondaryCtaText: 'Get a bulk quote',
+      imageUrl: HERO_IMAGE,
+      targetCategory: 'all',
+    },
+    {
+      id: 'slide-2',
+      eyebrow: 'Off-Grid Connectivity',
+      headline: 'Stay online 24/7 with solar 4G WiFi.',
+      subtitle:
+        'IP66 weatherproof outdoor routers built for homes, offices, CCTV sites, and remote compounds with multi-day rainy reserve.',
+      ctaText: 'Shop 4G routers',
+      secondaryCtaText: 'Track an order',
+      imageUrl: IMG_ROUTER,
+      targetCategory: 'routers',
+    },
+    {
+      id: 'slide-3',
+      eyebrow: 'All-Night Comfort',
+      headline: 'Whisper-quiet cooling & warm backup lighting.',
+      subtitle:
+        'Pair brushless solar pedestal fans with frosted 10,000 mAh power bank lanterns for calm nights without grid power.',
+      ctaText: 'Shop solar fans',
+      secondaryCtaText: 'Read solar guides',
+      imageUrl: STORY_IMAGE,
+      targetCategory: 'solar_fans',
+    },
+  ],
   storyImageUrl: STORY_IMAGE,
   storyEyebrow: 'Our transition from JeoHelios',
   storyHeadline: 'Thoughtful off-grid hardware, delivered with care.',
   storyBody:
-    'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
+    'What started as JeoHelios continues as Classynt Energy—bringing directly sourced solar fans, outdoor 4G routers, solar power banks, wireless audio, and backup lighting to modern homes and workspaces across West Africa.',
   footerTagline:
-    'Quiet, dependable solar fans, outdoor 4G routers, speakers, and lighting designed for everyday life across Africa.',
+    'Quiet, dependable solar fans, outdoor 4G routers, power banks, speakers, and lighting designed for everyday life across Africa.',
   accentColor: '#b87314',
+  socialFacebook: 'https://facebook.com',
+  socialInstagram: 'https://instagram.com',
+  socialYoutube: 'https://youtube.com',
+  metaPixelId: '',
+  ga4MeasurementId: '',
+  cookieBannerEnabled: true,
+  bankTransferEnabled: false,
+  bankName: 'GTBank / First Bank',
+  bankAccountName: 'Classynt Energy Ltd',
+  bankAccountNumber: '',
+  bankInstructions:
+    'Use your Order Reference (e.g. CE-XXXXXX) as your transfer narration. Orders are confirmed within 1 business hour.',
+  businessAddress: 'Lagos, Nigeria · Delivering across Nigeria & Ghana',
+  taxIdLabel: '',
+  vatPercent: 0,
 };
 
 export const INITIAL_COUNTRIES: ShippingCountry[] = [
@@ -39,6 +102,7 @@ export const INITIAL_COUNTRIES: ShippingCountry[] = [
     isoCode: 'NG',
     name: 'Nigeria',
     currencyCode: 'NGN',
+    dialCode: '+234',
     regions: [
       'Lagos',
       'Abuja (FCT)',
@@ -66,6 +130,7 @@ export const INITIAL_COUNTRIES: ShippingCountry[] = [
     isoCode: 'GH',
     name: 'Ghana',
     currencyCode: 'GHS',
+    dialCode: '+233',
     regions: [
       'Greater Accra',
       'Ashanti',
@@ -83,6 +148,45 @@ export const INITIAL_COUNTRIES: ShippingCountry[] = [
     carrierName: 'GIG Logistics',
     active: true,
     sortOrder: 2,
+  },
+];
+
+export const INITIAL_ZONE_RATES: ShippingZoneRate[] = [
+  {
+    id: 'zone-ng-lagos',
+    countryCode: 'NG',
+    stateRegion: 'Lagos',
+    lgaDistrict: '',
+    feeNgn: 4500,
+    estimatedDays: '1–2 business days',
+    active: true,
+  },
+  {
+    id: 'zone-ng-abuja',
+    countryCode: 'NG',
+    stateRegion: 'Abuja (FCT)',
+    lgaDistrict: '',
+    feeNgn: 6000,
+    estimatedDays: '2–3 business days',
+    active: true,
+  },
+  {
+    id: 'zone-ng-rivers',
+    countryCode: 'NG',
+    stateRegion: 'Rivers',
+    lgaDistrict: '',
+    feeNgn: 7500,
+    estimatedDays: '3–4 business days',
+    active: true,
+  },
+  {
+    id: 'zone-gh-accra',
+    countryCode: 'GH',
+    stateRegion: 'Greater Accra',
+    lgaDistrict: '',
+    feeNgn: 22000,
+    estimatedDays: '4–6 business days',
+    active: true,
   },
 ];
 
@@ -109,6 +213,11 @@ export const INITIAL_PRODUCTS: Product[] = [
     featured: true,
     active: true,
     imageUrl: IMG_FAN,
+    galleryUrls: [IMG_FAN, STORY_IMAGE, HERO_IMAGE],
+    variants: [
+      { id: 'v-fan18-white', label: 'Warm White (20W Panel)', skuSuffix: 'WHT', priceDeltaNgn: 0, stockQuantity: 18 },
+      { id: 'v-fan18-dual', label: 'Dual Battery Pro (+2 LED Bulbs)', skuSuffix: 'PRO', priceDeltaNgn: 45000, stockQuantity: 10 },
+    ],
     createdAt: '2026-10-12T09:00:00Z',
     updatedAt: '2026-12-01T09:00:00Z',
   },
@@ -134,6 +243,11 @@ export const INITIAL_PRODUCTS: Product[] = [
     featured: true,
     active: true,
     imageUrl: IMG_ROUTER,
+    galleryUrls: [IMG_ROUTER, STORY_IMAGE],
+    variants: [
+      { id: 'v-rtr30-std', label: 'Standard 30W Kit', skuSuffix: 'STD', priceDeltaNgn: 0, stockQuantity: 7 },
+      { id: 'v-rtr30-pole', label: 'With 2m Steel Pole Mount', skuSuffix: 'MNT', priceDeltaNgn: 28000, stockQuantity: 4 },
+    ],
     createdAt: '2026-10-15T09:00:00Z',
     updatedAt: '2026-12-03T09:00:00Z',
   },
@@ -154,13 +268,48 @@ export const INITIAL_PRODUCTS: Product[] = [
       { label: 'Warranty', value: '12 months' },
     ],
     priceNgn: 32924,
-    compareAtPriceNgn: null,
+    compareAtPriceNgn: 40000,
     stockQuantity: 64,
     featured: true,
     active: true,
     imageUrl: IMG_LAMP,
+    galleryUrls: [IMG_LAMP, STORY_IMAGE],
+    variants: [
+      { id: 'v-lmp-single', label: 'Single Lantern', skuSuffix: '1PK', priceDeltaNgn: 0, stockQuantity: 44 },
+      { id: 'v-lmp-twin', label: 'Twin Family Pack', skuSuffix: '2PK', priceDeltaNgn: 29000, stockQuantity: 20 },
+    ],
     createdAt: '2026-10-20T09:00:00Z',
     updatedAt: '2026-12-05T09:00:00Z',
+  },
+  {
+    id: 'prod-pb-30k',
+    slug: 'heliosbank-30000-solar-power-bank',
+    sku: 'CE-PWB-30K',
+    title: 'HeliosBank 30,000mAh Solar Power Bank',
+    shortTagline: 'Rugged PD fast-charge power bank with foldable solar boost & torch.',
+    category: 'power_banks',
+    description:
+      'Keep phones, tablets, and MiFi routers powered through blackouts and long travel days. Built with lithium-polymer safety cells, 22.5W USB-C fast charging, triple output ports, and emergency LED floodlight.',
+    specs: [
+      { label: 'Capacity', value: '30,000 mAh Li-Polymer' },
+      { label: 'Fast Charging', value: '22.5W USB-C PD + dual USB-A' },
+      { label: 'Solar Input', value: 'Monocrystalline trickle panel' },
+      { label: 'Protection', value: 'IP54 splash & dust sealed' },
+      { label: 'Warranty', value: '12 months' },
+    ],
+    priceNgn: 58500,
+    compareAtPriceNgn: 72000,
+    stockQuantity: 36,
+    featured: true,
+    active: true,
+    imageUrl: STORY_IMAGE,
+    galleryUrls: [STORY_IMAGE, IMG_LAMP],
+    variants: [
+      { id: 'v-pb-30k', label: '30,000 mAh', skuSuffix: '30K', priceDeltaNgn: 0, stockQuantity: 22 },
+      { id: 'v-pb-50k', label: '50,000 mAh Expedition', skuSuffix: '50K', priceDeltaNgn: 31000, stockQuantity: 14 },
+    ],
+    createdAt: '2026-12-08T09:00:00Z',
+    updatedAt: '2026-12-16T09:00:00Z',
   },
   {
     id: 'prod-spk-fs132',
@@ -184,6 +333,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     featured: true,
     active: true,
     imageUrl: IMG_SPEAKER,
+    galleryUrls: [IMG_SPEAKER, STORY_IMAGE],
+    variants: [],
     createdAt: '2026-10-22T09:00:00Z',
     updatedAt: '2026-12-08T09:00:00Z',
   },
@@ -209,7 +360,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     featured: false,
     active: true,
     imageUrl: STORY_IMAGE,
+    galleryUrls: [STORY_IMAGE, IMG_FAN],
     imagePosition: 'left center',
+    variants: [],
     createdAt: '2026-11-01T09:00:00Z',
     updatedAt: '2026-12-10T09:00:00Z',
   },
@@ -235,7 +388,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     featured: true,
     active: true,
     imageUrl: IMG_ROUTER,
+    galleryUrls: [IMG_ROUTER, HERO_IMAGE],
     imagePosition: 'center 35%',
+    variants: [],
     createdAt: '2026-11-05T09:00:00Z',
     updatedAt: '2026-12-11T09:00:00Z',
   },
@@ -261,7 +416,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     featured: false,
     active: true,
     imageUrl: IMG_ROUTER,
+    galleryUrls: [IMG_ROUTER],
     imagePosition: 'center bottom',
+    variants: [],
     createdAt: '2026-11-10T09:00:00Z',
     updatedAt: '2026-12-12T09:00:00Z',
   },
@@ -287,9 +444,236 @@ export const INITIAL_PRODUCTS: Product[] = [
     featured: false,
     active: true,
     imageUrl: STORY_IMAGE,
+    galleryUrls: [STORY_IMAGE, IMG_SPEAKER],
     imagePosition: 'center bottom',
+    variants: [],
     createdAt: '2026-11-15T09:00:00Z',
     updatedAt: '2026-12-14T09:00:00Z',
+  },
+];
+
+export const INITIAL_PROMOS: PromoCode[] = [
+  {
+    id: 'promo-welcome',
+    code: 'WELCOME10',
+    description: '10% off your first Classynt Energy order.',
+    discountType: 'percent',
+    discountValue: 10,
+    minOrderNgn: 30000,
+    maxUses: 500,
+    usesCount: 14,
+    expiresAt: '2027-12-31',
+    active: true,
+    createdAt: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'promo-lagos5k',
+    code: 'SOLAR5000',
+    description: '₦5,000 off orders above ₦150,000.',
+    discountType: 'fixed_ngn',
+    discountValue: 5000,
+    minOrderNgn: 150000,
+    maxUses: 200,
+    usesCount: 6,
+    expiresAt: '2027-06-30',
+    active: true,
+    createdAt: '2026-12-05T00:00:00Z',
+  },
+];
+
+export const INITIAL_REVIEWS: ProductReview[] = [
+  {
+    id: 'rev-1',
+    productId: 'prod-fan-18',
+    authorName: 'Emeka N.',
+    authorEmail: 'emeka@example.com',
+    rating: 5,
+    title: 'Runs straight through the night',
+    body: 'We charge the panel on the balcony during the day and the fan runs silently from 9pm to morning on speed 2. Delivery to Lekki took 2 days via GIG.',
+    verifiedPurchase: true,
+    approved: true,
+    createdAt: '2026-11-22T12:00:00Z',
+  },
+  {
+    id: 'rev-2',
+    productId: 'prod-rtr-30w',
+    authorName: 'Kwame A.',
+    authorEmail: 'kwame@example.com',
+    rating: 5,
+    title: 'Rock-solid WiFi at our site in East Legon',
+    body: 'Even during three cloudy days the battery held up cleanly. Took 10 minutes to pop in our MTN SIM and mount on the wall.',
+    verifiedPurchase: true,
+    approved: true,
+    createdAt: '2026-12-02T15:30:00Z',
+  },
+  {
+    id: 'rev-3',
+    productId: 'prod-lmp-lc01',
+    authorName: 'Seyi B.',
+    authorEmail: 'seyi@example.com',
+    rating: 5,
+    title: 'Warm light and charges my phone in a pinch',
+    body: 'The dimmer dial feels surprisingly solid. Definitely buying a second one for my parents in Ibadan.',
+    verifiedPurchase: true,
+    approved: true,
+    createdAt: '2026-12-06T09:20:00Z',
+  },
+  {
+    id: 'rev-4',
+    productId: 'prod-pb-30k',
+    authorName: 'Damilola O.',
+    authorEmail: 'damilola@example.com',
+    rating: 4,
+    title: 'Heavy duty backup pack',
+    body: 'Charges my iPhone and MiFi multiple times. Solar trickle top-up is great when traveling.',
+    verifiedPurchase: true,
+    approved: true,
+    createdAt: '2026-12-10T18:10:00Z',
+  },
+];
+
+export const INITIAL_GUIDES: SolarGuide[] = [
+  {
+    id: 'guide-1',
+    slug: 'how-to-choose-the-right-solar-essentials',
+    tag: 'Solar Buying Guide',
+    title: 'How to Choose the Right Solar Essentials for Your Home',
+    excerpt:
+      'Pick the right fan size, backup battery capacity, and lighting runtime based on how your household actually uses power.',
+    content: `Choosing reliable solar hardware does not need complex electrical math. Start by listing the three essentials that disrupt your evening most when grid power goes out: cooling, lighting, and staying connected.
+
+1. Match fan size to your room
+For bedrooms, dorms, and home desks, a 12-inch rechargeable table fan keeps airflow calm and quiet for up to 14 hours. For living rooms and family bedrooms, step up to an 18-inch brushless stand fan with a dedicated 20W outdoor solar panel.
+
+2. Keep WiFi and CCTV uninterrupted
+Outdoor solar 4G routers eliminate UPS swaps and generator fueling. Mount the panel facing south-east with clear daytime sky, insert any unlocked 4G SIM (MTN, Airtel, Glo, Telecel), and enjoy multi-day battery autonomy.
+
+3. Layer lighting and phone charging
+A frosted 10,000 mAh solar lantern doubles as glare-free evening lighting and an emergency phone charger, saving your larger fan or router battery solely for what it does best.
+
+Need help sizing hardware for an office, school, or estate? Request a custom quote through our Bulk Quote page and our team will recommend the ideal mix.`,
+    coverImageUrl: HERO_IMAGE,
+    readTimeMinutes: 4,
+    published: true,
+    createdAt: '2026-11-18T10:00:00Z',
+  },
+  {
+    id: 'guide-2',
+    slug: 'solar-energy-explained-nigeria-ghana',
+    tag: 'Solar Basics',
+    title: 'Solar Energy Explained: What to Know Before You Buy',
+    excerpt:
+      'Understand monocrystalline panels, lithium battery life, rainy-season backup, and how to care for your solar gear in West Africa.',
+    content: `Modern portable solar devices are simpler and far more durable than older lead-acid systems. Here are the practical facts worth knowing before ordering:
+
+Monocrystalline panels charge faster
+Every Classynt Energy stand fan and outdoor router pairs high-efficiency monocrystalline cells that gather meaningful charge even during hazy harmattan mornings or partly cloudy skies in Lagos and Accra.
+
+Lithium batteries last years longer
+Deep-cycle lithium packs handle frequent nightly discharges far better than sealed lead-acid batteries, delivering lighter weight and faster AC/USB-C top-ups when grid power is available.
+
+Keep your panel clean for peak speed
+Dust settles quickly during dry season. Wiping your solar panel gently with a damp microfiber cloth every two to three weeks keeps charging speed close to 100%.
+
+Use your 12-month warranty
+Every unit ships brand new with our 12-month hardware warranty and direct WhatsApp technical support across Nigeria and Ghana.`,
+    coverImageUrl: STORY_IMAGE,
+    readTimeMinutes: 5,
+    published: true,
+    createdAt: '2026-12-01T10:00:00Z',
+  },
+];
+
+export const INITIAL_FAQS: FaqItem[] = [
+  {
+    id: 'faq-1',
+    category: 'Buying',
+    question: 'How do I choose the right solar essentials for my needs?',
+    answer:
+      'Start with the appliances you rely on most during outages — cooling (12″ or 18″ solar fans), internet (outdoor 4G routers), lighting, or phone backup. Check our Knowledge Hub guides or tap the WhatsApp button for a quick recommendation.',
+    sortOrder: 1,
+    active: true,
+  },
+  {
+    id: 'faq-2',
+    category: 'Shipping',
+    question: 'Which countries do you currently deliver to?',
+    answer:
+      'We currently deliver across all 36 states + FCT in Nigeria and all 16 regions in Ghana via GIG Logistics, with additional African markets launching next.',
+    sortOrder: 2,
+    active: true,
+  },
+  {
+    id: 'faq-3',
+    category: 'Shipping',
+    question: 'How long does delivery take?',
+    answer:
+      'Lagos orders typically arrive in 1–2 business days, other Nigerian states in 2–4 business days, and Ghana deliveries (including Greater Accra and Kumasi) in 4–7 business days.',
+    sortOrder: 3,
+    active: true,
+  },
+  {
+    id: 'faq-4',
+    category: 'Products',
+    question: 'Are your solar products brand new?',
+    answer:
+      'Yes. Every product is brand new, factory quality-checked, and backed by a 12-month hardware warranty.',
+    sortOrder: 4,
+    active: true,
+  },
+  {
+    id: 'faq-5',
+    category: 'Orders',
+    question: 'How can I track my order?',
+    answer:
+      'Visit Track Order anytime with your order reference (e.g. CE-8492A1) and checkout email. Once dispatched, your GIG Logistics waybill number appears right on the tracking page.',
+    sortOrder: 5,
+    active: true,
+  },
+  {
+    id: 'faq-6',
+    category: 'Payments',
+    question: 'What payment methods do you accept?',
+    answer:
+      'We accept debit/credit cards, bank transfers, USSD, and Mobile Money (MoMo in Ghana) securely through Flutterwave in NGN and GHS.',
+    sortOrder: 6,
+    active: true,
+  },
+  {
+    id: 'faq-7',
+    category: 'Warranty',
+    question: 'Do your products come with a warranty?',
+    answer:
+      'Yes — every Classynt Energy item carries a 12-month warranty covering manufacturing defects. You can file a warranty claim straight from the Track Order page.',
+    sortOrder: 7,
+    active: true,
+  },
+  {
+    id: 'faq-8',
+    category: 'Orders',
+    question: 'Can I cancel or return my order?',
+    answer:
+      'Orders not yet dispatched can be cancelled for a full refund. Unused items in original packaging can be returned within 7 days of delivery. Open a request under Track Order or see our Returns Policy.',
+    sortOrder: 8,
+    active: true,
+  },
+  {
+    id: 'faq-9',
+    category: 'Warranty',
+    question: 'What should I do if my order arrives damaged?',
+    answer:
+      'Take a quick photo within 48 hours of delivery and submit a Damaged Item claim from the Track Order page (or message our WhatsApp desk). We will arrange a priority replacement.',
+    sortOrder: 9,
+    active: true,
+  },
+  {
+    id: 'faq-10',
+    category: 'Wholesale',
+    question: 'Do you offer commercial or bulk solar orders?',
+    answer:
+      'Yes! We supply estates, offices, schools, hotels, and resellers across Nigeria and Ghana with volume pricing. Use the Get a Quote page to receive a tailored proforma invoice.',
+    sortOrder: 10,
+    active: true,
   },
 ];
 
@@ -302,20 +686,28 @@ export const INITIAL_ORDERS: Order[] = [
     customerPhone: '+2348034412098',
     countryCode: 'NG',
     stateRegion: 'Lagos',
+    lgaDistrict: 'Eti-Osa (Lekki / VI / Ikoyi)',
     deliveryAddress: '14 Admiralty Way, Lekki Phase 1',
+    landmark: 'Near Ebeano Supermarket',
     currencyPaid: 'NGN',
     exchangeRateUsed: 1,
     subtotalNgn: 272923,
-    shippingFeeNgn: 6500,
-    totalNgn: 279423,
-    totalCharged: 279423,
+    discountNgn: 0,
+    shippingFeeNgn: 4500,
+    taxNgn: 0,
+    totalNgn: 277423,
+    totalCharged: 277423,
+    paymentMethod: 'flutterwave',
     paymentStatus: 'paid',
     fulfillmentStatus: 'dispatched',
+    refundStatus: 'none',
+    refundAmountNgn: 0,
     flwTxRef: 'CLASSYNT-CE-8492A1-1797600120',
     flwTransactionId: '88291401',
     carrierName: 'GIG Logistics',
     trackingNumber: 'GIGL-LG-492018',
     staffNotes: 'Dispatched from Lagos Ikeja hub.',
+    stockDeducted: true,
     createdAt: '2026-12-17T10:25:00Z',
     updatedAt: '2026-12-18T14:10:00Z',
     items: [
@@ -347,20 +739,29 @@ export const INITIAL_ORDERS: Order[] = [
     customerPhone: '+233245018832',
     countryCode: 'GH',
     stateRegion: 'Greater Accra',
+    lgaDistrict: 'Osu / Korle Klottey',
+    digitalAddress: 'GA-183-8164',
     deliveryAddress: '28 Ring Road Central, Osu, Accra',
+    landmark: 'Opposite Goil Station',
     currencyPaid: 'GHS',
     exchangeRateUsed: 0.0098,
     subtotalNgn: 173000,
-    shippingFeeNgn: 24000,
-    totalNgn: 197000,
-    totalCharged: 1930.6,
+    discountNgn: 0,
+    shippingFeeNgn: 22000,
+    taxNgn: 0,
+    totalNgn: 195000,
+    totalCharged: 1911.0,
+    paymentMethod: 'flutterwave',
     paymentStatus: 'paid',
     fulfillmentStatus: 'processing',
+    refundStatus: 'none',
+    refundAmountNgn: 0,
     flwTxRef: 'CLASSYNT-CE-7315B4-1797698821',
     flwTransactionId: '88304419',
     carrierName: 'GIG Logistics',
     trackingNumber: null,
     staffNotes: 'Cross-border manifest scheduled for Tuesday dispatch.',
+    stockDeducted: true,
     createdAt: '2026-12-19T13:40:00Z',
     updatedAt: '2026-12-19T13:45:00Z',
     items: [
@@ -383,20 +784,28 @@ export const INITIAL_ORDERS: Order[] = [
     customerPhone: '+2348091125531',
     countryCode: 'NG',
     stateRegion: 'Abuja (FCT)',
+    lgaDistrict: 'AMAC (Wuse / Maitama / Garki / Asokoro)',
     deliveryAddress: 'Plot 211 Aminu Kano Crescent, Wuse II',
+    landmark: 'Beside Banex Plaza',
     currencyPaid: 'NGN',
     exchangeRateUsed: 1,
     subtotalNgn: 549999,
+    discountNgn: 0,
     shippingFeeNgn: 0,
+    taxNgn: 0,
     totalNgn: 549999,
     totalCharged: 549999,
+    paymentMethod: 'flutterwave',
     paymentStatus: 'paid',
     fulfillmentStatus: 'delivered',
+    refundStatus: 'none',
+    refundAmountNgn: 0,
     flwTxRef: 'CLASSYNT-CE-6098C7-1797400321',
     flwTransactionId: '88240192',
     carrierName: 'GIG Logistics',
     trackingNumber: 'GIGL-ABJ-784122',
     staffNotes: 'Signed by recipient at front desk.',
+    stockDeducted: true,
     createdAt: '2026-12-12T08:15:00Z',
     updatedAt: '2026-12-15T17:02:00Z',
     items: [
@@ -412,3 +821,22 @@ export const INITIAL_ORDERS: Order[] = [
     ],
   },
 ];
+
+export const INITIAL_QUOTES: BulkQuote[] = [
+  {
+    id: 'qt-101',
+    companyName: 'Greenfield Apartments',
+    contactName: 'Ibrahim Bello',
+    email: 'ibrahim@greenfield.ng',
+    phone: '+2348055511090',
+    countryCode: 'NG',
+    itemsNeeded: 'SolarBreeze 18″ Stand Fan + LumiCamp Lamps',
+    estimatedQuantity: '15 fans, 30 lamps',
+    budgetRange: '₦3.5M – ₦5M',
+    status: 'new',
+    staffNotes: null,
+    createdAt: '2026-12-18T11:15:00Z',
+  },
+];
+
+export const INITIAL_CLAIMS: SupportClaim[] = [];
