@@ -83,6 +83,41 @@
   text-wrap: balance;
 }
 
+.hero-scrim {
+  background: linear-gradient(
+    to top,
+    rgba(12, 14, 17, 0.92) 0%,
+    rgba(12, 14, 17, 0.72) 48%,
+    rgba(12, 14, 17, 0.34) 78%,
+    rgba(12, 14, 17, 0.18) 100%
+  );
+}
+
+@media (min-width: 640px) {
+  .hero-scrim {
+    background: linear-gradient(
+      to right,
+      rgba(12, 14, 17, 0.88) 0%,
+      rgba(12, 14, 17, 0.62) 46%,
+      rgba(12, 14, 17, 0.2) 82%,
+      rgba(12, 14, 17, 0.08) 100%
+    );
+  }
+}
+
+.card-scrim {
+  background: linear-gradient(
+    to top,
+    rgba(12, 14, 17, 0.86) 0%,
+    rgba(12, 14, 17, 0.32) 55%,
+    rgba(12, 14, 17, 0) 100%
+  );
+}
+
+.hero-text-shadow {
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
 @keyframes drawerSlideIn {
   from {
     transform: translateX(100%);

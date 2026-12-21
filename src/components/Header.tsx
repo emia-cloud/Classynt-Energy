@@ -67,7 +67,7 @@ export function Header({
         </div>
       )}
 
-      <header className="border-b border-line bg-canvas/90 backdrop-blur-md transition-colors">
+      <header className="border-b border-line bg-canvas transition-colors">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
           {/* Brand wordmark */}
           <button

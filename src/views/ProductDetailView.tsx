@@ -742,7 +742,7 @@ export function ProductDetailView({
       )}
 
       {/* Mobile sticky buy bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-md lg:hidden no-print">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface px-4 py-3 lg:hidden no-print">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs text-muted truncate">{product.title}</p>

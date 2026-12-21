@@ -213,8 +213,8 @@ export function HomeView({
   return (
     <main>
       {/* Section 1: Animated Multi-Slide Hero */}
-      <section className="mx-auto max-w-6xl px-4 pt-6 pb-8 sm:px-6 sm:pt-8 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl bg-well aspect-[4/5] sm:aspect-[16/10] lg:aspect-[16/8]">
+      <section className="mx-auto max-w-6xl px-4 pt-5 pb-8 sm:px-6 sm:pt-8 lg:px-8">
+        <div className="relative overflow-hidden rounded-3xl bg-[#121417] min-h-[430px] aspect-[4/5] sm:min-h-0 sm:aspect-[16/10] lg:aspect-[16/8]">
           <img
             key={activeSlide.id}
             src={activeSlide.imageUrl || HERO_IMAGE}
@@ -222,28 +222,27 @@ export function HomeView({
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover object-center animate-hero-zoom"
           />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#0C0E11]/85 via-[#0C0E11]/35 to-transparent sm:bg-gradient-to-r sm:from-[#0C0E11]/80 sm:via-[#0C0E11]/35 sm:to-transparent"
-          />
+          <div aria-hidden="true" className="hero-scrim absolute inset-0" />
 
           <div
             key={`copy-${activeSlide.id}`}
-            className="absolute inset-0 flex flex-col justify-end p-6 sm:justify-center sm:p-12 lg:p-16 animate-fade-rise"
+            className="absolute inset-0 flex flex-col justify-end p-5 pb-6 sm:justify-center sm:p-12 lg:p-16 animate-fade-rise"
           >
             <div className="max-w-lg text-[#F8F9F8]">
-              <p className="text-xs font-medium text-[#F8F9F8]/85">{activeSlide.eyebrow}</p>
-              <h1 className="mt-3 font-display text-[clamp(1.9rem,4vw,3.3rem)] font-semibold leading-[1.08] tracking-tight text-balance">
+              <p className="hero-text-shadow text-xs font-medium tracking-wide text-[#F8F9F8]">
+                {activeSlide.eyebrow}
+              </p>
+              <h1 className="hero-text-shadow mt-2.5 font-display text-[clamp(1.75rem,4vw,3.3rem)] font-semibold leading-[1.08] tracking-tight text-balance">
                 {activeSlide.headline}
               </h1>
-              <p className="mt-4 max-w-md text-sm sm:text-base leading-relaxed text-[#F8F9F8]/90">
+              <p className="hero-text-shadow mt-3 max-w-md text-sm sm:text-base leading-relaxed text-[#F8F9F8]">
                 {activeSlide.subtitle}
               </p>
-              <div className="mt-7 flex flex-wrap items-center gap-4">
+              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-7">
                 <button
                   type="button"
                   onClick={() => scrollToCatalog(activeSlide.targetCategory)}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#F8F9F8] px-6 py-2.5 text-sm font-medium text-[#121417] transition-transform hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#F8F9F8] px-5 py-2.5 text-sm font-medium text-[#121417] shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap cursor-pointer sm:min-h-[46px] sm:px-6"
                 >
                   <span>{activeSlide.ctaText}</span>
                   <ArrowRight className="h-4 w-4" />
@@ -257,7 +256,7 @@ export function HomeView({
                         ? onGoGuides()
                         : onGoTrack()
                   }
-                  className="min-h-[44px] border-b border-[#F8F9F8]/60 text-sm font-medium text-[#F8F9F8] transition-colors hover:border-[#F8F9F8] whitespace-nowrap cursor-pointer"
+                  className="hero-text-shadow inline-flex min-h-[40px] items-center border-b-2 border-[#F8F9F8] text-sm font-medium text-[#F8F9F8] transition-opacity hover:opacity-80 whitespace-nowrap cursor-pointer"
                 >
                   {activeSlide.secondaryCtaText}
                 </button>
@@ -265,13 +264,14 @@ export function HomeView({
             </div>
           </div>
 
+          {/* Desktop / Tablet overlay slider controls */}
           {slides.length > 1 && (
-            <div className="absolute bottom-5 right-5 flex items-center gap-2">
+            <div className="hidden sm:flex absolute bottom-5 right-5 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)}
                 aria-label="Previous slide"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-black/65 cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0C0E11] text-white opacity-80 transition-opacity hover:opacity-100 cursor-pointer"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -283,7 +283,7 @@ export function HomeView({
                     aria-label={`Slide ${idx + 1}`}
                     onClick={() => setSlideIndex(idx)}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === slideIndex % slides.length ? 'w-6 bg-white' : 'w-2 bg-white/45'
+                      idx === slideIndex % slides.length ? 'w-6 bg-white' : 'w-2 bg-white opacity-50'
                     }`}
                   />
                 ))}
@@ -292,13 +292,48 @@ export function HomeView({
                 type="button"
                 onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
                 aria-label="Next slide"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-black/65 cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0C0E11] text-white opacity-80 transition-opacity hover:opacity-100 cursor-pointer"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           )}
         </div>
+
+        {/* Mobile slider controls placed cleanly below the hero image so buttons never overlap */}
+        {slides.length > 1 && (
+          <div className="mt-3 flex items-center justify-center gap-3 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)}
+              aria-label="Previous slide"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:border-ink cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 px-1">
+              {slides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setSlideIndex(idx)}
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                    idx === slideIndex % slides.length ? 'w-6 bg-ink' : 'w-2 bg-line-strong'
+                  }`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
+              aria-label="Next slide"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:border-ink cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Section 2: 3-Pillar Trust Strip */}
@@ -370,8 +405,8 @@ export function HomeView({
                 alt={CATEGORY_LABELS[cat.key]}
                 className="h-full w-full transition-transform duration-500 group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+              <div className="card-scrim absolute inset-0" />
+              <div className="absolute inset-x-0 bottom-0 p-4 text-white hero-text-shadow">
                 <p className="font-display text-sm font-semibold leading-tight">
                   {CATEGORY_LABELS[cat.key]}
                 </p>

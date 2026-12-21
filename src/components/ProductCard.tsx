@@ -67,7 +67,7 @@ export function ProductCard({
             type="button"
             onClick={handleHeart}
             aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-            className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-line/80 bg-surface/90 backdrop-blur-sm transition-colors hover:border-ink cursor-pointer ${
+            className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface transition-colors hover:border-ink cursor-pointer ${
               popping ? 'animate-heart-pop' : ''
             }`}
           >

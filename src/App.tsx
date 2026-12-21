@@ -710,6 +710,7 @@ export default function App() {
       <FloatingWhatsApp
         settings={settings}
         contextLabel={activeProduct ? activeProduct.title : undefined}
+        hasMobileBuyBar={Boolean(activeProduct)}
       />
 
       <CompareBarAndModal
