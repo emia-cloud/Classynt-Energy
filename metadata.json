@@ -1,0 +1,6 @@
+{
+  "name": "Classynt Energy",
+  "description": "Clean solar fans, 4G WiFi routers, speakers, and portable lighting delivered across Nigeria and Ghana by Classynt Energy (formerly JeoHelios).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
