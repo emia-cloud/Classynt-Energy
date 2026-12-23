@@ -17,13 +17,26 @@ import {
   HERO_IMAGE,
   HERO_SYSTEMS_IMAGE,
   IMG_FAN,
+  IMG_GUIDE_CHOOSE,
+  IMG_GUIDE_EXPLAINED,
   IMG_LAMP,
   IMG_ROUTER,
   IMG_SPEAKER,
   STORY_IMAGE,
 } from '../lib/media';
 
-export { HERO_AFRICA_IMAGE, HERO_IMAGE, HERO_SYSTEMS_IMAGE, IMG_FAN, IMG_LAMP, IMG_ROUTER, IMG_SPEAKER, STORY_IMAGE };
+export {
+  HERO_AFRICA_IMAGE,
+  HERO_IMAGE,
+  HERO_SYSTEMS_IMAGE,
+  IMG_FAN,
+  IMG_GUIDE_CHOOSE,
+  IMG_GUIDE_EXPLAINED,
+  IMG_LAMP,
+  IMG_ROUTER,
+  IMG_SPEAKER,
+  STORY_IMAGE,
+};
 
 export const INITIAL_SETTINGS: StoreSettings = {
   brandName: 'Classynt Energy',
@@ -100,6 +113,8 @@ export const INITIAL_SETTINGS: StoreSettings = {
   businessAddress: 'Lagos, Nigeria · Delivering across Nigeria & Ghana',
   taxIdLabel: '',
   vatPercent: 0,
+  christmasMode: true,
+  freeShippingEnabled: true,
 };
 
 export const INITIAL_COUNTRIES: ShippingCountry[] = [
@@ -306,7 +321,7 @@ Factor in roof direction, seasonal weather, and shading from trees or walls. Als
 - Choosing an undersized inverter that cannot handle peak loads
 
 Need help sizing hardware for your home, school, or business? Reach out through our Bulk Quote page or WhatsApp support desk.`,
-    coverImageUrl: HERO_SYSTEMS_IMAGE,
+    coverImageUrl: IMG_GUIDE_CHOOSE,
     readTimeMinutes: 5,
     published: true,
     createdAt: '2026-11-18T10:00:00Z',
@@ -331,7 +346,7 @@ If you want uninterrupted power overnight or during grid outages, battery storag
 
 ## Simple Routine Maintenance
 Solar systems need minimal upkeep. Wiping dust off solar panels with a clean damp cloth every few weeks—especially during dry/harmattan season—keeps charging efficiency strong year-round.`,
-    coverImageUrl: HERO_AFRICA_IMAGE,
+    coverImageUrl: IMG_GUIDE_EXPLAINED,
     readTimeMinutes: 4,
     published: true,
     createdAt: '2026-12-01T10:00:00Z',

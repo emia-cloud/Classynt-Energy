@@ -105,6 +105,8 @@ alter table public.store_settings add column if not exists bank_instructions tex
 alter table public.store_settings add column if not exists business_address text not null default 'Lagos, Nigeria · Delivering across Nigeria & Ghana';
 alter table public.store_settings add column if not exists tax_id_label text not null default '';
 alter table public.store_settings add column if not exists vat_percent numeric(5, 2) not null default 0;
+alter table public.store_settings add column if not exists christmas_mode boolean not null default true;
+alter table public.store_settings add column if not exists free_shipping_enabled boolean not null default true;
 alter table public.store_settings add column if not exists page_contents jsonb not null default '{}'::jsonb;
 
 -- Ensure row id = 1 ALWAYS exists (prevents "Store settings unavailable.")
@@ -618,6 +620,96 @@ begin
 end;
 $$;
 grant execute on function public.lookup_order(text, text) to anon, authenticated;
+
+-- Safe Verified-Buyer Review Check & Submission RPCs
+create or replace function public.check_verified_buyer(
+  p_product_id uuid,
+  p_email text,
+  p_order_ref text default null
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_ref text;
+begin
+  select o.order_ref into v_ref
+  from public.orders o
+  join public.order_items oi on oi.order_id = o.id
+  where o.payment_status = 'paid'
+    and lower(o.customer_email) = lower(trim(p_email))
+    and (p_order_ref is null or trim(p_order_ref) = '' or upper(o.order_ref) = upper(trim(p_order_ref)))
+    and oi.product_id = p_product_id
+  order by o.created_at desc
+  limit 1;
+
+  if v_ref is null then
+    return jsonb_build_object(
+      'eligible', false,
+      'reason', 'Only verified buyers with a paid order for this product can leave a review.'
+    );
+  end if;
+
+  return jsonb_build_object('eligible', true, 'order_ref', v_ref);
+end;
+$$;
+grant execute on function public.check_verified_buyer(uuid, text, text) to anon, authenticated;
+
+create or replace function public.submit_verified_review(
+  p_product_id uuid,
+  p_author_name text,
+  p_author_email text,
+  p_order_ref text default null,
+  p_rating integer default 5,
+  p_title text default '',
+  p_body text default ''
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_check jsonb;
+  v_row public.product_reviews%rowtype;
+begin
+  if length(trim(coalesce(p_author_name, ''))) < 1 or length(trim(coalesce(p_body, ''))) < 1 then
+    raise exception 'Please enter your name and review message.';
+  end if;
+
+  v_check := public.check_verified_buyer(p_product_id, p_author_email, p_order_ref);
+  if coalesce((v_check->>'eligible')::boolean, false) = false then
+    raise exception 'Only verified buyers with a paid order for this product can leave a review.';
+  end if;
+
+  insert into public.product_reviews (
+    product_id, author_name, author_email, rating, title, body, verified_purchase, approved
+  )
+  values (
+    p_product_id,
+    left(trim(p_author_name), 120),
+    lower(trim(p_author_email)),
+    least(5, greatest(1, coalesce(p_rating, 5))),
+    left(trim(coalesce(p_title, '')), 140),
+    left(trim(p_body), 2000),
+    true,
+    true
+  )
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'product_id', v_row.product_id,
+    'author_name', v_row.author_name,
+    'author_email', v_row.author_email,
+    'rating', v_row.rating,
+    'title', v_row.title,
+    'body', v_row.body,
+    'verified_purchase', v_row.verified_purchase,
+    'approved', v_row.approved,
+    'created_at', v_row.created_at
+  );
+end;
+$$;
+grant execute on function public.submit_verified_review(uuid, text, text, text, integer, text, text) to anon, authenticated;
 
 -- ============================================================================
 -- RLS Policies & Explicit Grants

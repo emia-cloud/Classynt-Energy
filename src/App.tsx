@@ -55,6 +55,7 @@ import { SearchOverlay } from './components/SearchOverlay';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { CookieBanner } from './components/CookieBanner';
 import { CompareBarAndModal } from './components/CompareModal';
+import { ChristmasOverlay } from './components/ChristmasOverlay';
 import { HomeView } from './views/HomeView';
 
 const ShopView = lazyWithRetry(() =>
@@ -549,10 +550,12 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-canvas text-ink transition-colors duration-200">
+      {settings.christmasMode && <ChristmasOverlay />}
       <Header
         brandName={settings.brandName}
         announcementText={settings.announcementText}
         showAnnouncement={settings.showAnnouncement}
+        christmasMode={Boolean(settings.christmasMode)}
         bagCount={bagCount}
         wishlistCount={wishlistIds.length}
         isCustomerSignedIn={Boolean(customer)}
@@ -649,6 +652,7 @@ export default function App() {
                   countries={countries}
                   currency={currency}
                   settings={settings}
+                  customerEmail={customer?.email ?? null}
                   wishlisted={wishlistIds.includes(activeProduct.id)}
                   onToggleWishlist={handleToggleWishlist}
                   onReviewAdded={(review) => {

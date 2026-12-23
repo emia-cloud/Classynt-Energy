@@ -87,7 +87,13 @@ export function CartDrawer({
           </button>
         </div>
 
-        {lines.length > 0 && freeThreshold > 0 && (
+        {lines.length > 0 && settings.freeShippingEnabled ? (
+          <div className="border-b border-line bg-well px-6 py-3 text-xs text-ink-secondary">
+            <p className="font-medium text-[#15803D] dark:text-[#4ADE80]">
+              Free shipping included via {settings.logisticsPartner}
+            </p>
+          </div>
+        ) : lines.length > 0 && freeThreshold > 0 ? (
           <div className="border-b border-line bg-well px-6 py-3 text-xs text-ink-secondary">
             <p>
               {remainingForFreeNg === 0
@@ -101,7 +107,7 @@ export function CartDrawer({
               />
             </div>
           </div>
-        )}
+        ) : null}
 
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {lines.length === 0 ? (
@@ -203,7 +209,9 @@ export function CartDrawer({
               </span>
             </div>
             <p className="mt-1 text-xs text-muted">
-              Promo codes and Nigeria/Ghana delivery rates are applied at checkout.
+              {settings.freeShippingEnabled
+                ? 'Promo codes are applied at checkout · Free shipping included.'
+                : 'Promo codes and Nigeria/Ghana delivery rates are applied at checkout.'}
             </p>
             <button
               type="button"

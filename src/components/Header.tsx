@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Heart, Menu, Moon, Search, ShoppingBag, Sun, User, X } from 'lucide-react';
+import { Heart, Menu, Moon, Search, ShoppingBag, Snowflake, Sun, User, X } from 'lucide-react';
 import type { InfoPageSlug, ProductCategory, ThemeMode } from '../types';
 
 interface HeaderProps {
   brandName: string;
   announcementText: string;
   showAnnouncement: boolean;
+  christmasMode?: boolean;
   bagCount: number;
   wishlistCount: number;
   isCustomerSignedIn: boolean;
@@ -27,6 +28,7 @@ export function Header({
   brandName,
   announcementText,
   showAnnouncement,
+  christmasMode = false,
   bagCount,
   wishlistCount,
   isCustomerSignedIn,
@@ -54,13 +56,26 @@ export function Header({
   return (
     <div className="sticky top-0 z-40 no-print">
       {showAnnouncement && !bannerDismissed && announcementText.trim() !== '' && (
-        <div className="flex items-center justify-center bg-ink px-4 py-1.5 text-[11px] sm:text-xs text-canvas">
+        <div
+          className={`flex items-center justify-center px-4 py-1.5 text-[11px] sm:text-xs transition-colors ${
+            christmasMode
+              ? 'bg-[#143D29] text-[#F7F4EA]'
+              : 'bg-ink text-canvas'
+          }`}
+        >
+          {christmasMode && (
+            <Snowflake className="mr-2 h-3.5 w-3.5 shrink-0 text-[#E5C158]" aria-hidden="true" />
+          )}
           <p className="truncate text-center">{announcementText}</p>
           <button
             type="button"
             onClick={() => setBannerDismissed(true)}
             aria-label="Dismiss announcement"
-            className="ml-3 rounded p-0.5 text-canvas/70 transition-colors hover:text-canvas cursor-pointer shrink-0"
+            className={`ml-3 rounded p-0.5 transition-colors cursor-pointer shrink-0 ${
+              christmasMode
+                ? 'text-[#F7F4EA]/75 hover:text-[#F7F4EA]'
+                : 'text-canvas/70 hover:text-canvas'
+            }`}
           >
             <X className="h-3.5 w-3.5" />
           </button>

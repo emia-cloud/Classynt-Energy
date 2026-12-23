@@ -1,6 +1,5 @@
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Box,
   ChevronLeft,
   ChevronRight,
   GitCompareArrows,
@@ -21,14 +20,6 @@ import type {
 import { CATEGORY_LABELS, formatMoney } from '../lib/format';
 import { ProductCard } from '../components/ProductCard';
 import { ProductImage } from '../components/ProductImage';
-import { SectionErrorBoundary } from '../components/ErrorBoundary';
-import { lazyWithRetry } from '../lib/lazyWithRetry';
-
-const ShowroomExperience = lazyWithRetry(() =>
-  import('../components/showroom/ShowroomExperience').then((m) => ({
-    default: m.ShowroomExperience,
-  })),
-);
 
 interface ShopViewProps {
   products: Product[];
@@ -73,7 +64,7 @@ export function ShopView({
   reviews,
   settings,
   currency,
-  theme = 'light',
+  theme: _theme = 'light',
   initialCategory = 'all',
   wishlistIds,
   compareIds,
@@ -83,7 +74,7 @@ export function ShopView({
   onToggleCompare,
   onOpenProduct,
   onQuickAdd,
-  onAddToBag,
+  onAddToBag: _onAddToBag,
   onGoCalculator,
   onGoHome,
 }: ShopViewProps) {
@@ -94,7 +85,7 @@ export function ShopView({
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [viewMode, setViewMode] = useState<'showroom' | 'grid' | 'list'>('showroom');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [pageSize, setPageSize] = useState<number>(12);
   const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -307,61 +298,6 @@ export function ShopView({
     </div>
   );
 
-  if (viewMode === 'showroom') {
-    return (
-      <main className="w-full max-w-full bg-canvas px-0">
-        <SectionErrorBoundary
-          title="3D Showroom couldn't load on this device"
-          description="Your mobile browser paused WebGL or lost connection while loading the 3D engine. You can browse every product smoothly in the catalog grid."
-          actionLabel="Open Catalog Grid"
-          onAction={() => setViewMode('grid')}
-          resetKey={category}
-          className="mx-4 my-10 min-h-[56vh] sm:mx-6"
-        >
-          <Suspense
-            fallback={
-              <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 py-16 text-center">
-                <p className="text-sm font-medium text-ink">Loading interactive 3D showroom...</p>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  className="min-h-[40px] rounded-full border border-line bg-surface px-5 text-xs font-medium text-ink hover:border-ink cursor-pointer"
-                >
-                  Switch to Catalog Grid
-                </button>
-              </div>
-            }
-          >
-            <ShowroomExperience
-              products={products}
-              settings={settings}
-              currency={currency}
-              theme={theme}
-              category={category}
-              viewMode={viewMode}
-              onChangeCategory={(cat) => {
-                setCategory(cat);
-                setPage(1);
-              }}
-              onChangeViewMode={setViewMode}
-              onChangeCurrency={onChangeCurrency}
-              onOpenProduct={onOpenProduct}
-              onAddToBag={(product, qty = 1, variantId, variantLabel) => {
-                if (onAddToBag) {
-                  onAddToBag(product, qty, variantId, variantLabel);
-                } else {
-                  onQuickAdd(product);
-                }
-              }}
-              onGoCalculator={onGoCalculator}
-              onGoHome={onGoHome}
-            />
-          </Suspense>
-        </SectionErrorBoundary>
-      </main>
-    );
-  }
-
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 animate-fade-rise">
       {/* Page Banner */}
@@ -481,15 +417,6 @@ export function ShopView({
               </select>
 
               <div className="inline-flex rounded-full border border-line bg-surface p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('showroom')}
-                  aria-label="3D Showroom view"
-                  className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer"
-                >
-                  <Box className="h-4 w-4 text-accent" />
-                  <span>3D</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}

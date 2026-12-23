@@ -24,7 +24,7 @@ import {
   updateSupportClaimStatus,
 } from '../../lib/contentService';
 import { exportRowsToCsv, formatDate, formatRawCurrency } from '../../lib/format';
-import { HERO_IMAGE } from '../../lib/media';
+import { IMG_GUIDE_CHOOSE } from '../../lib/media';
 
 // ==================== PROMOS PANEL ====================
 
@@ -475,7 +475,7 @@ export function ContentCmsPanel({
       tag: gTag,
       excerpt: gExcerpt || gContent.slice(0, 120),
       content: gContent,
-      coverImageUrl: gImage || HERO_IMAGE,
+      coverImageUrl: gImage || IMG_GUIDE_CHOOSE,
       readTimeMinutes: Math.max(2, Math.round(gContent.split(/\s+/).length / 180)),
       published: true,
     });

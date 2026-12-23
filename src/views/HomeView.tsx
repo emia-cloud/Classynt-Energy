@@ -8,9 +8,18 @@ import {
   Leaf,
   Search,
   ShieldCheck,
+  Snowflake,
   Truck,
 } from 'lucide-react';
-import { HERO_IMAGE, IMG_FAN, IMG_LAMP, IMG_ROUTER, IMG_SPEAKER, STORY_IMAGE } from '../data/seed';
+import {
+  HERO_IMAGE,
+  IMG_FAN,
+  IMG_GUIDE_CHOOSE,
+  IMG_LAMP,
+  IMG_ROUTER,
+  IMG_SPEAKER,
+  STORY_IMAGE,
+} from '../data/seed';
 import type {
   CurrencyCode,
   FaqItem,
@@ -212,37 +221,86 @@ export function HomeView({
 
   return (
     <main>
-      {/* Section 1: Animated Multi-Slide Hero */}
-      <section className="mx-auto max-w-6xl px-4 pt-5 pb-8 sm:px-6 sm:pt-8 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl bg-[#121417] min-h-[430px] aspect-[4/5] sm:min-h-0 sm:aspect-[16/10] lg:aspect-[16/8]">
-          <img
-            key={activeSlide.id}
-            src={activeSlide.imageUrl || HERO_IMAGE}
-            alt={activeSlide.headline}
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover object-center animate-hero-zoom"
-          />
-          <div aria-hidden="true" className="hero-scrim absolute inset-0" />
+      {/* Section 1: Distinct Stacked Mobile Hero + Full-Width Frosted Desktop Hero */}
+      <section className="relative w-full overflow-hidden bg-[#111518]">
+        {/* Mobile & Tablet (< lg): Clean Stacked Layout — unobstructed photo on top, crisp copy below */}
+        <div className="lg:hidden">
+          <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#111518] sm:aspect-[16/9]">
+            <img
+              key={`mobile-${activeSlide.id}`}
+              src={activeSlide.imageUrl || HERO_IMAGE}
+              alt={activeSlide.headline}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover object-center animate-hero-zoom"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/50 to-transparent"
+            />
+            {slides.length > 1 && (
+              <div className="absolute bottom-3 left-4 flex items-center gap-1.5">
+                {slides.map((s, idx) => (
+                  <button
+                    key={`m-dot-${s.id}`}
+                    type="button"
+                    aria-label={`Slide ${idx + 1}`}
+                    onClick={() => setSlideIndex(idx)}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      idx === slideIndex % slides.length
+                        ? settings.christmasMode
+                          ? 'w-6 bg-[#E5C158]'
+                          : 'w-6 bg-white'
+                        : 'w-2 bg-white/55'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
 
           <div
-            key={`copy-${activeSlide.id}`}
-            className="absolute inset-0 flex flex-col justify-end p-5 pb-6 sm:justify-center sm:p-12 lg:p-16 animate-fade-rise"
+            className={`relative px-5 pt-6 pb-7 sm:px-8 sm:py-8 ${
+              settings.christmasMode ? 'bg-[#0F261C]' : 'bg-[#111518]'
+            }`}
           >
-            <div className="max-w-lg text-[#F8F9F8]">
-              <p className="hero-text-shadow text-xs font-medium tracking-wide text-[#F8F9F8]">
-                {activeSlide.eyebrow}
+            <div className="flex items-start justify-between gap-4">
+              <p
+                className={`inline-flex min-w-0 items-center gap-1.5 text-xs font-medium tracking-wide ${
+                  settings.christmasMode ? 'text-[#E5C158]' : 'text-[#F0C473]'
+                }`}
+              >
+                {settings.christmasMode && <Snowflake className="h-3.5 w-3.5 shrink-0" />}
+                <span className="truncate">
+                  {settings.christmasMode
+                    ? `Holiday Season · ${activeSlide.eyebrow}`
+                    : activeSlide.eyebrow}
+                </span>
               </p>
-              <h1 className="hero-text-shadow mt-2.5 font-display text-[clamp(1.75rem,4vw,3.3rem)] font-semibold leading-[1.08] tracking-tight text-balance">
+              {slides.length > 1 && (
+                <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tracking-wider text-white/75 tabular-nums">
+                  {String((slideIndex % slides.length) + 1).padStart(2, '0')} /{' '}
+                  {String(slides.length).padStart(2, '0')}
+                </span>
+              )}
+            </div>
+
+            <div key={`m-copy-${activeSlide.id}`} className="mt-4 animate-fade-rise">
+              <h1 className="font-display text-[clamp(1.65rem,6.5vw,2.35rem)] font-semibold leading-[1.12] tracking-tight text-[#F7F5EE] text-balance">
                 {activeSlide.headline}
               </h1>
-              <p className="hero-text-shadow mt-3 max-w-md text-sm sm:text-base leading-relaxed text-[#F8F9F8]">
+              <p className="mt-3 text-sm leading-relaxed text-[#DDE5E0]">
                 {activeSlide.subtitle}
               </p>
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-7">
+
+              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
                 <button
                   type="button"
                   onClick={() => scrollToCatalog(activeSlide.targetCategory)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#F8F9F8] px-5 py-2.5 text-sm font-medium text-[#121417] shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap cursor-pointer sm:min-h-[46px] sm:px-6"
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium shadow-sm transition-transform active:scale-[0.98] whitespace-nowrap cursor-pointer ${
+                    settings.christmasMode
+                      ? 'bg-[#E5C158] text-[#0F261C]'
+                      : 'bg-[#F7F5EE] text-[#111518]'
+                  }`}
                 >
                   <span>{activeSlide.ctaText}</span>
                   <ArrowRight className="h-4 w-4" />
@@ -256,84 +314,251 @@ export function HomeView({
                         ? onGoGuides()
                         : onGoTrack()
                   }
-                  className="hero-text-shadow inline-flex min-h-[40px] items-center border-b-2 border-[#F8F9F8] text-sm font-medium text-[#F8F9F8] transition-opacity hover:opacity-80 whitespace-nowrap cursor-pointer"
+                  className="inline-flex min-h-[40px] items-center border-b border-white/70 text-sm font-medium text-[#F7F5EE] transition-opacity hover:opacity-75 whitespace-nowrap cursor-pointer"
                 >
                   {activeSlide.secondaryCtaText}
                 </button>
               </div>
             </div>
-          </div>
 
-          {/* Desktop / Tablet overlay slider controls */}
-          {slides.length > 1 && (
-            <div className="hidden sm:flex absolute bottom-5 right-5 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)}
-                aria-label="Previous slide"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0C0E11] text-white opacity-80 transition-opacity hover:opacity-100 cursor-pointer"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <div className="flex items-center gap-1.5 px-1">
-                {slides.map((s, idx) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-label={`Slide ${idx + 1}`}
-                    onClick={() => setSlideIndex(idx)}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === slideIndex % slides.length ? 'w-6 bg-white' : 'w-2 bg-white opacity-50'
+            <div className="mt-6 space-y-3">
+              {slides.length > 1 && (
+                <div className="h-[2px] w-full overflow-hidden rounded-full bg-white/20">
+                  <div
+                    key={`m-progress-${activeSlide.id}`}
+                    className={`h-full w-full animate-hero-progress ${
+                      settings.christmasMode ? 'bg-[#E5C158]' : 'bg-white'
                     }`}
                   />
-                ))}
+                </div>
+              )}
+
+              {/* Arrows placed on the left with right padding to stay well clear of the floating WhatsApp button */}
+              <div className="flex items-center justify-between gap-3 pr-16">
+                {slides.length > 1 ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)
+                      }
+                      aria-label="Previous slide"
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 text-white transition-colors hover:bg-white/15 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
+                      aria-label="Next slide"
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 text-white transition-colors hover:bg-white/15 cursor-pointer"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <span />
+                )}
+                <p className="text-right text-[11px] leading-snug text-white/75">
+                  {settings.freeShippingEnabled
+                    ? `Free shipping · ${settings.logisticsPartner}`
+                    : `${settings.logisticsPartner} · NG & GH`}
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
-                aria-label="Next slide"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0C0E11] text-white opacity-80 transition-opacity hover:opacity-100 cursor-pointer"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
             </div>
-          )}
+          </div>
         </div>
 
-        {/* Mobile slider controls placed cleanly below the hero image so buttons never overlap */}
-        {slides.length > 1 && (
-          <div className="mt-3 flex items-center justify-center gap-3 sm:hidden">
-            <button
-              type="button"
-              onClick={() => setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)}
-              aria-label="Previous slide"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:border-ink cursor-pointer"
+        {/* Desktop (lg+): Full-Width Hero with Translucent Frosted Panel */}
+        <div className="relative hidden min-h-[600px] w-full lg:block">
+          <img
+            key={activeSlide.id}
+            src={activeSlide.imageUrl || HERO_IMAGE}
+            alt={activeSlide.headline}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover object-center animate-hero-zoom"
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 ${
+              settings.christmasMode
+                ? 'bg-gradient-to-r from-[#0A1D14]/65 via-[#0F261C]/28 to-black/18'
+                : 'bg-gradient-to-r from-black/62 via-black/26 to-black/12'
+            }`}
+          />
+
+          <div className="relative z-10 mx-auto flex min-h-[600px] max-w-7xl flex-row items-stretch justify-between">
+            <div
+              className={`relative flex w-[46%] max-w-[560px] flex-col justify-between border-r border-white/15 px-12 py-12 backdrop-blur-md transition-colors ${
+                settings.christmasMode ? 'bg-[#0F261C]/62' : 'bg-[#111518]/58'
+              }`}
             >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <div className="flex items-center gap-2 px-1">
-              {slides.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-label={`Slide ${idx + 1}`}
-                  onClick={() => setSlideIndex(idx)}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    idx === slideIndex % slides.length ? 'w-6 bg-ink' : 'w-2 bg-line-strong'
+              {settings.christmasMode ? (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 120 120"
+                  className="pointer-events-none absolute right-5 top-5 h-20 w-20 text-[#E5C158]/25"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                >
+                  <path d="M60 12v96M12 60h96M26 26l68 68M94 26L26 94" />
+                  <circle cx="60" cy="60" r="18" />
+                  <path d="M60 22l6 14 14 6-14 6-6 14-6-14-14-6 14-6 6-14z" />
+                </svg>
+              ) : (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 120 120"
+                  className="pointer-events-none absolute right-4 top-4 h-24 w-24 text-white/[0.08]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1"
+                >
+                  <circle cx="88" cy="32" r="24" />
+                  <circle cx="88" cy="32" r="40" />
+                  <circle cx="88" cy="32" r="56" />
+                </svg>
+              )}
+
+              <div className="relative z-10 flex items-center justify-between gap-3">
+                <p
+                  className={`inline-flex items-center gap-2 text-xs font-medium tracking-wide ${
+                    settings.christmasMode ? 'text-[#E5C158]' : 'text-[#F0C473]'
                   }`}
-                />
-              ))}
+                >
+                  {settings.christmasMode && <Snowflake className="h-3.5 w-3.5 shrink-0" />}
+                  <span>
+                    {settings.christmasMode
+                      ? `Holiday Season · ${activeSlide.eyebrow}`
+                      : activeSlide.eyebrow}
+                  </span>
+                </p>
+                {slides.length > 1 && (
+                  <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tracking-wider text-white/70 tabular-nums">
+                    {String((slideIndex % slides.length) + 1).padStart(2, '0')} /{' '}
+                    {String(slides.length).padStart(2, '0')}
+                  </span>
+                )}
+              </div>
+
+              <div key={`copy-${activeSlide.id}`} className="relative z-10 my-10 animate-fade-rise">
+                <h1 className="hero-text-shadow font-display text-[clamp(2.35rem,3.8vw,3.35rem)] font-semibold leading-[1.06] tracking-tight text-[#F7F5EE] text-balance">
+                  {activeSlide.headline}
+                </h1>
+                <p className="hero-text-shadow mt-4 max-w-md text-[15px] leading-relaxed text-[#E6ECE8]">
+                  {activeSlide.subtitle}
+                </p>
+
+                <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+                  <button
+                    type="button"
+                    onClick={() => scrollToCatalog(activeSlide.targetCategory)}
+                    className={`inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap cursor-pointer ${
+                      settings.christmasMode
+                        ? 'bg-[#E5C158] text-[#0F261C]'
+                        : 'bg-[#F7F5EE] text-[#111518]'
+                    }`}
+                  >
+                    <span>{activeSlide.ctaText}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activeSlide.secondaryCtaText.toLowerCase().includes('quote')
+                        ? onGoInfo('quote')
+                        : activeSlide.secondaryCtaText.toLowerCase().includes('guide')
+                          ? onGoGuides()
+                          : onGoTrack()
+                    }
+                    className="inline-flex min-h-[40px] items-center border-b border-white/70 text-sm font-medium text-[#F7F5EE] transition-opacity hover:opacity-75 whitespace-nowrap cursor-pointer"
+                  >
+                    {activeSlide.secondaryCtaText}
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative z-10 space-y-3 pt-2">
+                {slides.length > 1 && (
+                  <div className="h-[2px] w-full overflow-hidden rounded-full bg-white/20">
+                    <div
+                      key={`progress-${activeSlide.id}`}
+                      className={`h-full w-full animate-hero-progress ${
+                        settings.christmasMode ? 'bg-[#E5C158]' : 'bg-white'
+                      }`}
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[11px] text-white/75">
+                    {settings.freeShippingEnabled
+                      ? `Free shipping included · ${settings.logisticsPartner}`
+                      : `Delivered via ${settings.logisticsPartner} · NG & GH`}
+                  </p>
+                  {slides.length > 1 && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)
+                        }
+                        aria-label="Previous slide"
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 text-white transition-colors hover:bg-white/15 cursor-pointer"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
+                        aria-label="Next slide"
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 text-white transition-colors hover:bg-white/15 cursor-pointer"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
-              aria-label="Next slide"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:border-ink cursor-pointer"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+
+            {slides.length > 1 && (
+              <div className="flex flex-col items-end justify-end gap-3 p-10">
+                <button
+                  type="button"
+                  onClick={() => scrollToCatalog(activeSlide.targetCategory)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-black/50 px-4 py-2 text-xs font-medium text-white backdrop-blur-md transition-colors hover:bg-black/70 cursor-pointer"
+                >
+                  <span>
+                    Explore{' '}
+                    {activeSlide.targetCategory === 'all'
+                      ? 'all hardware'
+                      : CATEGORY_LABELS[activeSlide.targetCategory]}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <div className="flex items-center gap-1.5">
+                  {slides.map((s, idx) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-label={`Slide ${idx + 1}`}
+                      onClick={() => setSlideIndex(idx)}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                        idx === slideIndex % slides.length
+                          ? settings.christmasMode
+                            ? 'w-7 bg-[#E5C158]'
+                            : 'w-7 bg-white'
+                          : 'w-2 bg-white/50 hover:bg-white/80'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </section>
 
       {/* Section 2: 3-Pillar Trust Strip */}
@@ -668,7 +893,7 @@ export function HomeView({
               >
                 <div className="aspect-[16/10] w-full shrink-0 overflow-hidden bg-well sm:w-48 sm:aspect-auto">
                   <ProductImage
-                    src={guide.coverImageUrl || HERO_IMAGE}
+                    src={guide.coverImageUrl || IMG_GUIDE_CHOOSE}
                     alt={guide.title}
                     className="h-full w-full transition-transform duration-500 group-hover:scale-105"
                   />

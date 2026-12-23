@@ -35,8 +35,51 @@ import type {
   TrackedOrderSummary,
 } from '../types';
 import { convertFromNgn, safeUuid, slugify } from './format';
-import { friendlyNetworkError } from './media';
+import {
+  HERO_AFRICA_IMAGE,
+  HERO_IMAGE,
+  HERO_LIVING_IMAGE,
+  HERO_SYSTEMS_IMAGE,
+  IMG_GUIDE_CHOOSE,
+  IMG_GUIDE_EXPLAINED,
+  friendlyNetworkError,
+  resolveMediaUrl,
+} from './media';
 import { isSupabaseConfigured, supabase } from './supabase';
+
+const HERO_IMAGE_URLS = new Set<string>([
+  HERO_IMAGE,
+  HERO_SYSTEMS_IMAGE,
+  HERO_AFRICA_IMAGE,
+  HERO_LIVING_IMAGE,
+  '/assets/solar-hero.jpg',
+]);
+
+function normalizeGuideImage(guide: SolarGuide): SolarGuide {
+  const current = resolveMediaUrl(guide.coverImageUrl);
+  const isHeroFallback =
+    !current ||
+    HERO_IMAGE_URLS.has(current) ||
+    /hero_solar_systems|hero_africa_rooftop|hero_solar_living_room/i.test(current);
+
+  if (!isHeroFallback) {
+    return current === guide.coverImageUrl ? guide : { ...guide, coverImageUrl: current };
+  }
+
+  if (
+    guide.id === 'guide-1' ||
+    guide.slug === 'how-to-choose-the-right-solar-power-system-for-your-home'
+  ) {
+    return { ...guide, coverImageUrl: IMG_GUIDE_CHOOSE };
+  }
+  if (
+    guide.id === 'guide-2' ||
+    guide.slug === 'solar-energy-explained-everything-you-need-to-know'
+  ) {
+    return { ...guide, coverImageUrl: IMG_GUIDE_EXPLAINED };
+  }
+  return { ...guide, coverImageUrl: current || IMG_GUIDE_CHOOSE };
+}
 
 export const STORAGE_KEYS = {
   products: 'classynt_energy_products_v2',
@@ -202,6 +245,16 @@ function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
     businessAddress: String(row.business_address ?? INITIAL_SETTINGS.businessAddress),
     taxIdLabel: String(row.tax_id_label ?? ''),
     vatPercent: Number(row.vat_percent ?? 0),
+    christmasMode:
+      row.christmas_mode === undefined
+        ? readLocal<StoreSettings>(STORAGE_KEYS.settings, INITIAL_SETTINGS).christmasMode ??
+          INITIAL_SETTINGS.christmasMode
+        : Boolean(row.christmas_mode),
+    freeShippingEnabled:
+      row.free_shipping_enabled === undefined
+        ? readLocal<StoreSettings>(STORAGE_KEYS.settings, INITIAL_SETTINGS).freeShippingEnabled ??
+          INITIAL_SETTINGS.freeShippingEnabled
+        : Boolean(row.free_shipping_enabled),
     pageContents:
       row.page_contents && typeof row.page_contents === 'object'
         ? (row.page_contents as Partial<Record<InfoPageSlug, PageContentEntry>>)
@@ -311,18 +364,20 @@ export async function fetchStorefrontData(): Promise<BootstrapData> {
         : INITIAL_SETTINGS,
       guides:
         !guidesRes.error && guidesRes.data && guidesRes.data.length > 0
-          ? guidesRes.data.map((r) => ({
-              id: String(r.id),
-              slug: String(r.slug),
-              tag: String(r.tag ?? 'Solar Guide'),
-              title: String(r.title),
-              excerpt: String(r.excerpt ?? ''),
-              content: String(r.content ?? ''),
-              coverImageUrl: String(r.cover_image_url ?? ''),
-              readTimeMinutes: Number(r.read_time_minutes ?? 4),
-              published: Boolean(r.published),
-              createdAt: String(r.created_at),
-            }))
+          ? guidesRes.data.map((r) =>
+              normalizeGuideImage({
+                id: String(r.id),
+                slug: String(r.slug),
+                tag: String(r.tag ?? 'Solar Guide'),
+                title: String(r.title),
+                excerpt: String(r.excerpt ?? ''),
+                content: String(r.content ?? ''),
+                coverImageUrl: String(r.cover_image_url ?? ''),
+                readTimeMinutes: Number(r.read_time_minutes ?? 4),
+                published: Boolean(r.published),
+                createdAt: String(r.created_at),
+              }),
+            )
           : INITIAL_GUIDES,
       faqs:
         !faqsRes.error && faqsRes.data && faqsRes.data.length > 0
@@ -358,7 +413,7 @@ export async function fetchStorefrontData(): Promise<BootstrapData> {
     countries: readLocal<ShippingCountry[]>(STORAGE_KEYS.countries, INITIAL_COUNTRIES),
     zones: readLocal<ShippingZoneRate[]>(STORAGE_KEYS.zones, INITIAL_ZONE_RATES),
     settings: readLocal<StoreSettings>(STORAGE_KEYS.settings, INITIAL_SETTINGS),
-    guides: readLocal<SolarGuide[]>(STORAGE_KEYS.guides, INITIAL_GUIDES),
+    guides: readLocal<SolarGuide[]>(STORAGE_KEYS.guides, INITIAL_GUIDES).map(normalizeGuideImage),
     faqs: readLocal<FaqItem[]>(STORAGE_KEYS.faqs, INITIAL_FAQS),
     reviews: readLocal<ProductReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS),
   };
@@ -371,8 +426,12 @@ export function resolveShippingFeeNgn(
   lgaDistrict: string,
   discountedSubtotalNgn: number,
   freeThresholdNgn: number,
+  freeShippingEnabled = false,
 ): { feeNgn: number; estimatedDays: string; isFree: boolean } {
-  if (!country) return { feeNgn: 0, estimatedDays: '2–5 business days', isFree: true };
+  if (!country) return { feeNgn: 0, estimatedDays: '10–14 days', isFree: true };
+  if (freeShippingEnabled) {
+    return { feeNgn: 0, estimatedDays: country.estimatedDays, isFree: true };
+  }
   if (country.isoCode === 'NG' && freeThresholdNgn > 0 && discountedSubtotalNgn >= freeThresholdNgn) {
     return { feeNgn: 0, estimatedDays: country.estimatedDays, isFree: true };
   }
@@ -936,8 +995,13 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
       business_address: settings.businessAddress.trim(),
       tax_id_label: settings.taxIdLabel.trim(),
       vat_percent: Math.max(0, Number(settings.vatPercent || 0)),
+      christmas_mode: Boolean(settings.christmasMode),
+      free_shipping_enabled: Boolean(settings.freeShippingEnabled),
       page_contents: settings.pageContents ?? {},
     };
+
+    // Always mirror settings locally so new toggle flags persist immediately even before schema migration
+    writeLocal(STORAGE_KEYS.settings, { ...settings, accentColor: safeAccent });
 
     let { data, error } = await supabase
       .from('store_settings')
@@ -945,9 +1009,11 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
       .select()
       .single();
 
-    // Fallback gracefully if older live DB hasn't added page_contents yet
-    if (error && /page_contents/i.test(error.message)) {
-      delete basePayload.page_contents;
+    // Fallback gracefully if older live DB hasn't added page_contents / christmas_mode / free_shipping_enabled yet
+    if (error && /page_contents|christmas_mode|free_shipping_enabled/i.test(error.message)) {
+      if (/page_contents/i.test(error.message)) delete basePayload.page_contents;
+      if (/christmas_mode/i.test(error.message)) delete basePayload.christmas_mode;
+      if (/free_shipping_enabled/i.test(error.message)) delete basePayload.free_shipping_enabled;
       const retry = await supabase
         .from('store_settings')
         .upsert(basePayload)
@@ -958,7 +1024,12 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<StoreS
     }
 
     if (error) throw error;
-    return mapSettingsRow(data as Record<string, unknown>);
+    const mapped = mapSettingsRow(data as Record<string, unknown>);
+    return {
+      ...mapped,
+      christmasMode: Boolean(settings.christmasMode),
+      freeShippingEnabled: Boolean(settings.freeShippingEnabled),
+    };
   }
 
   const normalized = { ...settings, accentColor: safeAccent };
@@ -1107,6 +1178,7 @@ export async function submitCheckout(
     input.lgaDistrict ?? '',
     discountedSubtotal,
     settings.freeShippingThresholdNgn,
+    Boolean(settings.freeShippingEnabled),
   );
   const taxNgn = settings.vatPercent > 0 ? Math.round(discountedSubtotal * (settings.vatPercent / 100)) : 0;
   const totalNgn = discountedSubtotal + shippingFeeNgn + taxNgn;

@@ -25,6 +25,85 @@ export const PROCUREMENT_OPTIONS: ProcurementStatus[] = [
   'received_in_ng',
 ];
 
+export const GIGL_AIR_FREIGHT_RATES = {
+  normalUsdPerKg: 12.9,
+  normalEta: '10–14 days',
+  sensitiveUsdPerKg: 14.4,
+  sensitiveEta: 'About 2 weeks',
+  below5kgSurchargeUsdPerKg: 0.5,
+  below5kgThresholdKg: 5,
+  vatAndInsurancePercent: 7.5,
+  specialFlatPhoneUsd: 28,
+  specialFlatLaptopUsd: 60,
+  seaPerCbmUsd: 550,
+  seaMinChargeUsd: 118.25,
+  seaMinCbm: 0.2,
+  seaEta: '55–60 working days',
+  freeConsolidationDays: 5,
+  storageFeePerDayUsd: 4,
+  paymentDueDays: 3,
+} as const;
+
+export interface GiglFreightResult {
+  itemType: 'normal' | 'sensitive';
+  billedWeightKg: number;
+  baseRateUsdPerKg: number;
+  below5kgSurchargeApplied: boolean;
+  surchargeUsdPerKg: number;
+  effectiveRateUsdPerKg: number;
+  freightSubtotalUsd: number;
+  vatAndInsuranceUsd: number;
+  totalUsd: number;
+  estimatedDays: string;
+}
+
+export function calculateGiglAirFreight(params: {
+  weightKg: number;
+  itemType?: 'normal' | 'sensitive';
+  below5kgSurchargeUsdPerKg?: number;
+  vatAndInsurancePercent?: number;
+  customRateUsdPerKg?: number;
+}): GiglFreightResult {
+  const itemType = params.itemType === 'normal' ? 'normal' : 'sensitive';
+  const billedWeightKg = Math.max(0.2, Number(params.weightKg) || 0);
+  const baseRateUsdPerKg =
+    params.customRateUsdPerKg !== undefined && params.customRateUsdPerKg > 0
+      ? Number(params.customRateUsdPerKg)
+      : itemType === 'normal'
+        ? GIGL_AIR_FREIGHT_RATES.normalUsdPerKg
+        : GIGL_AIR_FREIGHT_RATES.sensitiveUsdPerKg;
+
+  const below5kgSurchargeApplied = billedWeightKg < GIGL_AIR_FREIGHT_RATES.below5kgThresholdKg;
+  const surchargeRate =
+    params.below5kgSurchargeUsdPerKg !== undefined
+      ? Math.max(0, Number(params.below5kgSurchargeUsdPerKg))
+      : GIGL_AIR_FREIGHT_RATES.below5kgSurchargeUsdPerKg;
+  const surchargeUsdPerKg = below5kgSurchargeApplied ? surchargeRate : 0;
+  const effectiveRateUsdPerKg = Math.round((baseRateUsdPerKg + surchargeUsdPerKg) * 100) / 100;
+
+  const freightSubtotalUsd = Math.round(billedWeightKg * effectiveRateUsdPerKg * 100) / 100;
+  const vatPct =
+    params.vatAndInsurancePercent !== undefined
+      ? Math.max(0, Number(params.vatAndInsurancePercent))
+      : GIGL_AIR_FREIGHT_RATES.vatAndInsurancePercent;
+  const vatAndInsuranceUsd = Math.round(freightSubtotalUsd * (vatPct / 100) * 100) / 100;
+  const totalUsd = Math.round((freightSubtotalUsd + vatAndInsuranceUsd) * 100) / 100;
+
+  return {
+    itemType,
+    billedWeightKg,
+    baseRateUsdPerKg,
+    below5kgSurchargeApplied,
+    surchargeUsdPerKg,
+    effectiveRateUsdPerKg,
+    freightSubtotalUsd,
+    vatAndInsuranceUsd,
+    totalUsd,
+    estimatedDays:
+      itemType === 'normal' ? GIGL_AIR_FREIGHT_RATES.normalEta : GIGL_AIR_FREIGHT_RATES.sensitiveEta,
+  };
+}
+
 export const DEFAULT_IMPORT_RULES: ImportRules = {
   stripWords: [
     'hot sale',
@@ -72,15 +151,18 @@ export const DEFAULT_IMPORT_RULES: ImportRules = {
   usdToNgnRate: 1600,
   chinaDomesticShippingUsd: 2,
   freightMode: 'per_kg',
-  freightUsdPerKg: 9,
+  freightItemType: 'sensitive',
+  freightUsdPerKg: GIGL_AIR_FREIGHT_RATES.sensitiveUsdPerKg,
+  giglBelow5kgSurchargeUsd: GIGL_AIR_FREIGHT_RATES.below5kgSurchargeUsdPerKg,
+  freightVatPercent: GIGL_AIR_FREIGHT_RATES.vatAndInsurancePercent,
   flatLogisticsNgn: 18000,
-  customsBufferPercent: 8,
-  markupPercent: 45,
+  customsBufferPercent: 0,
+  markupPercent: 35,
   roundToNearestNgn: 500,
   compareAtMarkupPercent: 18,
   defaultCategory: 'lighting',
   defaultStockQuantity: 10,
-  defaultLeadTimeNote: 'Estimated delivery: 7–15 business days via our China → Nigeria logistics network.',
+  defaultLeadTimeNote: 'Free shipping included. Estimated delivery: 10–14 days via GIG Logistics Air Freight (China → Nigeria).',
 };
 
 export function loadImportRules(): ImportRules {
@@ -227,6 +309,8 @@ export interface LandedCostBreakdown {
   productCostNgn: number;
   chinaShippingNgn: number;
   intlFreightNgn: number;
+  intlFreightUsd: number;
+  giglBreakdown: GiglFreightResult;
   customsBufferNgn: number;
   logisticsTotalNgn: number;
   landedCostNgn: number;
@@ -242,6 +326,8 @@ export function calculateLandedCostAndPrice(
     weightKg: number;
     chinaShippingUsdOverride?: number;
     flatLogisticsNgnOverride?: number;
+    itemTypeOverride?: 'normal' | 'sensitive';
+    vatPercentOverride?: number;
   },
   rules: ImportRules,
 ): LandedCostBreakdown {
@@ -256,11 +342,29 @@ export function calculateLandedCostAndPrice(
   const productCostNgn = Math.round(costUsd * rate);
   const chinaShippingNgn = Math.round(chinaUsd * rate);
 
+  const itemType = params.itemTypeOverride ?? rules.freightItemType ?? 'sensitive';
+  const giglBreakdown = calculateGiglAirFreight({
+    weightKg,
+    itemType,
+    below5kgSurchargeUsdPerKg: rules.giglBelow5kgSurchargeUsd ?? GIGL_AIR_FREIGHT_RATES.below5kgSurchargeUsdPerKg,
+    vatAndInsurancePercent:
+      params.vatPercentOverride !== undefined
+        ? params.vatPercentOverride
+        : rules.freightVatPercent ?? GIGL_AIR_FREIGHT_RATES.vatAndInsurancePercent,
+    customRateUsdPerKg:
+      params.itemTypeOverride !== undefined
+        ? undefined
+        : rules.freightUsdPerKg > 0
+          ? rules.freightUsdPerKg
+          : undefined,
+  });
+
+  const intlFreightUsd = giglBreakdown.totalUsd;
   const intlFreightNgn =
     params.flatLogisticsNgnOverride !== undefined && params.flatLogisticsNgnOverride > 0
       ? Math.round(params.flatLogisticsNgnOverride)
       : rules.freightMode === 'per_kg'
-        ? Math.round(Math.max(0.2, weightKg) * Math.max(0, rules.freightUsdPerKg) * rate)
+        ? Math.round(giglBreakdown.totalUsd * rate)
         : Math.round(Math.max(0, rules.flatLogisticsNgn));
 
   const customsBufferNgn = Math.round(
@@ -288,6 +392,8 @@ export function calculateLandedCostAndPrice(
     productCostNgn,
     chinaShippingNgn,
     intlFreightNgn,
+    intlFreightUsd,
+    giglBreakdown,
     customsBufferNgn,
     logisticsTotalNgn,
     landedCostNgn,
@@ -296,6 +402,25 @@ export function calculateLandedCostAndPrice(
     estimatedProfitNgn,
     profitMarginPercent,
   };
+}
+
+export function computeVariantPriceDeltaNgn(
+  variantPriceUsd: number | undefined,
+  baseCostUsd: number,
+  rules: ImportRules,
+): number {
+  if (variantPriceUsd === undefined || !Number.isFinite(variantPriceUsd) || variantPriceUsd <= 0) {
+    return 0;
+  }
+  const diffUsd = variantPriceUsd - (Number(baseCostUsd) || 0);
+  if (Math.abs(diffUsd) < 0.01) return 0;
+  const rate = Math.max(1, Number(rules.usdToNgnRate) || 1600);
+  const markupFactor = 1 + Math.max(0, Number(rules.markupPercent) || 0) / 100;
+  const roundStep = Math.max(100, Number(rules.roundToNearestNgn) || 500);
+  const raw = diffUsd * rate * markupFactor;
+  return raw >= 0
+    ? Math.round(raw / roundStep) * roundStep
+    : -Math.round(Math.abs(raw) / roundStep) * roundStep;
 }
 
 export function cleanMediaUrls(urls: unknown): string[] {
@@ -525,6 +650,83 @@ export function parsePastedAlibabaText(raw: string): AlibabaRawImport | null {
     }
   }
 
+  // Extract selectable variants (color, plug type, voltage, size, etc.) with optional per-variant prices
+  const variants: Array<{ label: string; priceUsd?: number }> = [];
+  const seenVariant = new Set<string>();
+  const addVariant = (label: string, vPrice?: number) => {
+    const clean = label.replace(/\s+/g, ' ').replace(/[:：]+$/, '').trim();
+    if (!clean || clean.length > 64) return;
+    if (/^(select now|color|plug type|voltage|size|quantity|qty|shipping|customization|at a glance)$/i.test(clean)) return;
+    if (/^[-+0\d.,\s]+$/.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (seenVariant.has(key)) return;
+    seenVariant.add(key);
+    variants.push(
+      vPrice !== undefined && Number.isFinite(vPrice) && vPrice > 0
+        ? { label: clean, priceUsd: vPrice }
+        : { label: clean },
+    );
+  };
+
+  const VARIANT_HEADER_RE =
+    /^(colou?r(?:\s*family)?|plug(?:\s*type)?|voltage(?:\s*\(v\))?|size|power(?:\s*\(w\))?|capacity|wattage|model|material|style|battery|panel)\s*(?:[:：]\s*(.+))?$/i;
+
+  for (let i = 0; i < headLines.length; i++) {
+    const line = headLines[i];
+    const headerMatch = line.match(VARIANT_HEADER_RE);
+    if (!headerMatch) continue;
+    const rawGroup = headerMatch[1].replace(/\s+/g, ' ').trim();
+    const groupLabel = rawGroup.replace(/\b\w/g, (c) => c.toUpperCase());
+    const inlineVal = headerMatch[2]?.trim();
+
+    if (inlineVal) {
+      // e.g. "color: Black" or "voltage (v): 220"
+      const priceInline = inlineVal.match(/(?:US\$|\$)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)/i);
+      const cleanVal = inlineVal.replace(/(?:US\$|\$)\s*[\d,.]+/i, '').trim();
+      if (cleanVal) {
+        addVariant(`${groupLabel}: ${cleanVal}`, priceInline ? parseFloat(priceInline[1].replace(/,/g, '')) : undefined);
+      }
+      continue;
+    }
+
+    // e.g. "plug type" followed by option names and/or "US$25 / - / 0 / +" rows
+    const collectedPrices: number[] = [];
+    const collectedLabels: string[] = [];
+    let j = i + 1;
+    while (j < headLines.length && j - i <= 28) {
+      const next = headLines[j];
+      if (VARIANT_HEADER_RE.test(next)) break;
+      if (/^(supplier.?s?\s*custom|key attributes|at a glance|shipping|alibaba\.com|other recommendations|service|reviews|description)/i.test(next)) {
+        break;
+      }
+      const pm = next.match(/^(?:US\$|\$)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)$/i);
+      if (pm) {
+        collectedPrices.push(parseFloat(pm[1].replace(/,/g, '')));
+      } else if (!/^[-+–—]$/.test(next) && !/^\d+$/.test(next) && !/^select now$/i.test(next) && next.length <= 42) {
+        // Inline "UK Plug US$25" form
+        const mixed = next.match(/^(.+?)\s+(?:US\$|\$)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)$/i);
+        if (mixed) {
+          addVariant(`${groupLabel}: ${mixed[1].trim()}`, parseFloat(mixed[2].replace(/,/g, '')));
+        } else {
+          collectedLabels.push(next);
+        }
+      }
+      j += 1;
+    }
+
+    if (collectedLabels.length > 0) {
+      collectedLabels.forEach((lbl, idx) => {
+        addVariant(`${groupLabel}: ${lbl}`, collectedPrices[idx]);
+      });
+    } else if (collectedPrices.length > 0) {
+      // When pasted text dropped image-only plug/color labels, keep priced slots clearly labeled so staff can rename them in one tap
+      collectedPrices.forEach((p, idx) => {
+        addVariant(`${groupLabel}: Option ${idx + 1}`, p);
+      });
+    }
+    i = j - 1;
+  }
+
   const urlMatch = raw.match(/https?:\/\/[^\s]*alibaba\.com\/product-detail\/[^\s]+/i);
   const skuMatch = urlMatch?.[0].match(/(\d{8,16})\.html/);
 
@@ -538,7 +740,7 @@ export function parsePastedAlibabaText(raw: string): AlibabaRawImport | null {
     specs,
     images: [],
     descriptionImages: [],
-    variants: [],
+    variants: variants.slice(0, 24),
   });
 }
 
@@ -676,21 +878,39 @@ function buildExtractorSource(): string {
     if(!warranty&&/^warranty$/i.test(sl))warranty=sv;
   }
   var variants=[];var seenV={};
-  document.querySelectorAll('[class*="sku-list"] [class*="prop"], [class*="sku-item"], [class*="sku-attr"]').forEach(function(group){
-    var gLabelEl=group.querySelector('[class*="name"], [class*="title"], [class*="label"]');
-    var gLabel=gLabelEl?clean(gLabelEl.innerText).replace(/[:：].*/,''):'';
-    if(gLabel.length>24)gLabel='';
-    group.querySelectorAll('button, [class*="value-item"], [class*="sku-value"], [class*="prop-item"], span[title], img[alt]').forEach(function(el){
-      var t=clean(el.getAttribute('title')||el.getAttribute('aria-label')||el.getAttribute('alt')||el.innerText);
+  function pushVar(lbl,pr){
+    lbl=clean(lbl).replace(/[:：]+$/,'');
+    if(!lbl||lbl.length>64||/^[-+0\\d.,\\s]+$/.test(lbl))return;
+    var k=lbl.toLowerCase();
+    if(seenV[k]||variants.length>=24)return;
+    seenV[k]=1;
+    var obj={label:lbl};
+    if(pr&&isFinite(pr)&&pr>0)obj.priceUsd=pr;
+    variants.push(obj);
+  }
+  document.querySelectorAll('[class*="sku-list"] [class*="prop"], [class*="sku-item"], [class*="sku-attr"], [data-testid*="sku-prop"], [class*="selector-row"]').forEach(function(group){
+    var gLabelEl=group.querySelector('[class*="name"], [class*="title"], [class*="label"], dt');
+    var gRaw=gLabelEl?clean(gLabelEl.innerText):'';
+    var gLabel=gRaw.replace(/[:：].*/,'').trim();
+    var gSelected=gRaw.indexOf(':')>-1?clean(gRaw.split(':').slice(1).join(':')):'';
+    if(gLabel.length>28)gLabel='';
+    if(gLabel&&gSelected&&gSelected.length<=36){pushVar(gLabel+': '+gSelected,0);}
+    var items=group.querySelectorAll('button, [class*="value-item"], [class*="sku-value"], [class*="prop-item"], [class*="option-item"], [data-testid*="sku-item"], span[title], img[alt]');
+    items.forEach(function(el){
+      var row=el.closest('tr, [class*="sku-row"], [class*="price-item"], li')||el.parentElement;
+      var rowTxt=row?clean(row.innerText):'';
+      var pm=rowTxt.match(/(?:US\\$|\\$)\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)/i);
+      var pr=pm?parseFloat(pm[1].replace(/,/g,'')):0;
+      var t=clean(el.getAttribute('title')||el.getAttribute('aria-label')||el.getAttribute('alt')||(el.querySelector('img')&&el.querySelector('img').getAttribute('alt'))||el.innerText);
+      t=t.replace(/(?:US\\$|\\$)\\s*[\\d,.]+/gi,'').replace(/[-+]\\s*\\d+\\s*[+]/g,'').trim();
       if(!t||t.length>40||t.toLowerCase()===gLabel.toLowerCase())return;
-      var full=gLabel?gLabel+': '+t:t;
-      if(!seenV[full]&&variants.length<24){seenV[full]=1;variants.push({label:full});}
+      pushVar(gLabel?gLabel+': '+t:t,pr);
     });
   });
   if(variants.length===0){
-    document.querySelectorAll('[class*="sku-item"] button, [class*="sku-item"] span, [class*="prop-item"]').forEach(function(el){
-      var t=clean(el.getAttribute('title')||el.innerText);
-      if(t&&t.length<40&&!seenV[t]&&variants.length<24){seenV[t]=1;variants.push({label:t});}
+    document.querySelectorAll('[class*="sku-item"] button, [class*="sku-item"] span, [class*="prop-item"], [class*="sku-value"]').forEach(function(el){
+      var t=clean(el.getAttribute('title')||el.getAttribute('alt')||el.innerText);
+      if(t&&t.length<40)pushVar(t,0);
     });
   }
   return {

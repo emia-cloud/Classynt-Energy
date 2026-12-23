@@ -166,6 +166,7 @@ export function CheckoutView({
     lgaDistrict,
     discountedSubtotal,
     settings.freeShippingThresholdNgn,
+    Boolean(settings.freeShippingEnabled),
   );
 
   const taxNgn =
@@ -913,7 +914,9 @@ export function CheckoutView({
                 </dt>
                 <dd className="font-mono text-ink tabular-nums">
                   {shippingFeeNgn === 0
-                    ? 'Free'
+                    ? settings.freeShippingEnabled
+                      ? 'Free (included)'
+                      : 'Free'
                     : formatMoney(shippingFeeNgn, currency, settings.ngnToGhsRate)}
                 </dd>
               </div>

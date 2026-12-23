@@ -217,6 +217,20 @@
   animation: toastIn 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes heroProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-hero-progress {
+  transform-origin: left center;
+  animation: heroProgress 6.5s linear forwards;
+}
+
 .animate-float-gentle {
   animation: floatGentle 3.6s ease-in-out infinite;
 }
@@ -257,7 +271,8 @@
   .animate-hero-zoom,
   .animate-heart-pop,
   .animate-toast-in,
-  .animate-float-gentle {
+  .animate-float-gentle,
+  .animate-hero-progress {
     animation: none;
   }
   .reveal-section {

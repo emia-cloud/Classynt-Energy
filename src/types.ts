@@ -82,7 +82,10 @@ export interface ImportRules {
   usdToNgnRate: number;
   chinaDomesticShippingUsd: number;
   freightMode: 'per_kg' | 'flat_ngn';
+  freightItemType?: 'normal' | 'sensitive';
   freightUsdPerKg: number;
+  giglBelow5kgSurchargeUsd?: number;
+  freightVatPercent?: number;
   flatLogisticsNgn: number;
   customsBufferPercent: number;
   markupPercent: number;
@@ -204,6 +207,8 @@ export interface StoreSettings {
   businessAddress: string;
   taxIdLabel: string;
   vatPercent: number;
+  christmasMode?: boolean;
+  freeShippingEnabled?: boolean;
   pageContents?: Partial<Record<InfoPageSlug, PageContentEntry>>;
 }
 

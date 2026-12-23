@@ -322,22 +322,141 @@ export async function deletePromo(id: string): Promise<void> {
 
 // ======================== REVIEWS ========================
 
+export async function checkVerifiedBuyerForProduct(
+  productId: string,
+  email: string,
+  orderRef?: string,
+): Promise<{ eligible: boolean; matchedOrderRef?: string; reason?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanRef = orderRef?.trim().toUpperCase() || '';
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { eligible: false, reason: 'Enter the email address used at checkout.' };
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    // Prefer safe SECURITY DEFINER RPC when schema migration has been run
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('check_verified_buyer', {
+      p_product_id: productId,
+      p_email: cleanEmail,
+      p_order_ref: cleanRef || null,
+    });
+    if (!rpcErr && rpcData && typeof rpcData === 'object') {
+      return {
+        eligible: Boolean((rpcData as { eligible?: boolean }).eligible),
+        matchedOrderRef: (rpcData as { order_ref?: string }).order_ref,
+        reason: (rpcData as { reason?: string }).reason,
+      };
+    }
+
+    // Fallback for signed-in customer reading their own paid orders
+    const { data: userData } = await supabase.auth.getUser();
+    if (userData?.user) {
+      let query = supabase
+        .from('orders')
+        .select('order_ref, payment_status, customer_email, order_items(product_id)')
+        .eq('customer_id', userData.user.id)
+        .eq('payment_status', 'paid');
+      if (cleanRef) query = query.ilike('order_ref', cleanRef);
+      const { data: orders } = await query;
+      const found = (orders ?? []).find((o) => {
+        const items = Array.isArray(o.order_items) ? o.order_items : [];
+        return (
+          String(o.customer_email ?? '').toLowerCase() === cleanEmail &&
+          items.some((it) => String((it as { product_id?: string }).product_id) === productId)
+        );
+      });
+      if (found) {
+        return { eligible: true, matchedOrderRef: String(found.order_ref) };
+      }
+      return {
+        eligible: false,
+        reason: 'Only verified buyers with a paid order for this product can leave a review.',
+      };
+    }
+
+    return {
+      eligible: false,
+      reason:
+        'Only verified buyers can post reviews. Sign in with your checkout account, or run the latest supabase/schema.sql update to enable guest order-reference verification.',
+    };
+  }
+
+  const orders = readLocal<Order[]>(STORAGE_KEYS.orders, INITIAL_ORDERS);
+  const match = orders.find((o) => {
+    if (o.paymentStatus !== 'paid') return false;
+    if (o.customerEmail.toLowerCase() !== cleanEmail) return false;
+    if (cleanRef && o.orderRef.toUpperCase() !== cleanRef) return false;
+    return o.items.some((it) => it.productId === productId);
+  });
+
+  if (!match) {
+    return {
+      eligible: false,
+      reason: 'No paid order found for this product under that email address. Only verified buyers can submit a review.',
+    };
+  }
+  return { eligible: true, matchedOrderRef: match.orderRef };
+}
+
 export async function submitReview(input: {
   productId: string;
   authorName: string;
   authorEmail: string;
+  orderRef?: string;
   rating: number;
   title: string;
   body: string;
 }): Promise<ProductReview> {
+  const cleanEmail = input.authorEmail.trim().toLowerCase();
+  const cleanRating = Math.min(5, Math.max(1, Math.round(input.rating)));
+
   if (isSupabaseConfigured && supabase) {
+    // Prefer atomic verified-buyer RPC in Postgres
+    const { data: rpcRow, error: rpcErr } = await supabase.rpc('submit_verified_review', {
+      p_product_id: input.productId,
+      p_author_name: input.authorName.trim(),
+      p_author_email: cleanEmail,
+      p_order_ref: input.orderRef?.trim().toUpperCase() || null,
+      p_rating: cleanRating,
+      p_title: input.title.trim(),
+      p_body: input.body.trim(),
+    });
+
+    if (!rpcErr && rpcRow) {
+      const r = rpcRow as Record<string, unknown>;
+      return {
+        id: String(r.id),
+        productId: String(r.product_id),
+        authorName: String(r.author_name),
+        authorEmail: String(r.author_email),
+        rating: Number(r.rating),
+        title: String(r.title ?? ''),
+        body: String(r.body),
+        verifiedPurchase: Boolean(r.verified_purchase ?? true),
+        approved: Boolean(r.approved ?? true),
+        createdAt: String(r.created_at),
+      };
+    }
+
+    if (rpcErr && !/submit_verified_review|does not exist|schema cache/i.test(rpcErr.message)) {
+      throw new Error(rpcErr.message || 'Only verified buyers can submit a review.');
+    }
+
+    // Fallback check when RPC is not yet deployed
+    const check = await checkVerifiedBuyerForProduct(input.productId, cleanEmail, input.orderRef);
+    if (!check.eligible) {
+      throw new Error(
+        check.reason || 'Only verified buyers with a paid order for this product can leave a review.',
+      );
+    }
+
     const { data, error } = await supabase
       .from('product_reviews')
       .insert({
         product_id: input.productId,
         author_name: input.authorName.trim(),
-        author_email: input.authorEmail.trim().toLowerCase(),
-        rating: Math.min(5, Math.max(1, Math.round(input.rating))),
+        author_email: cleanEmail,
+        rating: cleanRating,
         title: input.title.trim(),
         body: input.body.trim(),
         approved: true,
@@ -353,10 +472,17 @@ export async function submitReview(input: {
       rating: Number(data.rating),
       title: String(data.title ?? ''),
       body: String(data.body),
-      verifiedPurchase: Boolean(data.verified_purchase),
+      verifiedPurchase: true,
       approved: Boolean(data.approved),
       createdAt: String(data.created_at),
     };
+  }
+
+  const check = await checkVerifiedBuyerForProduct(input.productId, cleanEmail, input.orderRef);
+  if (!check.eligible) {
+    throw new Error(
+      check.reason || 'Only verified buyers with a paid order for this product can leave a review.',
+    );
   }
 
   const list = readLocal<ProductReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS);
@@ -364,11 +490,11 @@ export async function submitReview(input: {
     id: `rev-${safeUuid().slice(0, 6)}`,
     productId: input.productId,
     authorName: input.authorName.trim(),
-    authorEmail: input.authorEmail.trim().toLowerCase(),
-    rating: Math.min(5, Math.max(1, Math.round(input.rating))),
+    authorEmail: cleanEmail,
+    rating: cleanRating,
     title: input.title.trim(),
     body: input.body.trim(),
-    verifiedPurchase: false,
+    verifiedPurchase: true,
     approved: true,
     createdAt: new Date().toISOString(),
   };

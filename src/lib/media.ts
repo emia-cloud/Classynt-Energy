@@ -6,6 +6,8 @@ import productSolarFan from '../assets/images/product_solar_fan_1797808475418.jp
 import productSolarRouter from '../assets/images/product_solar_router_1797808476784.jpg';
 import productSolarSpeaker from '../assets/images/product_solar_speaker_1797808477395.jpg';
 import productSolarLamp from '../assets/images/product_solar_lamp_1797808477362.jpg';
+import guideChooseSolar from '../assets/images/guide_choose_clean_1798029114129.jpg';
+import guideSolarExplained from '../assets/images/guide_solar_explained_1798029094760.jpg';
 
 export const HERO_IMAGE = heroSolarSystems;
 export const HERO_SYSTEMS_IMAGE = heroSolarSystems;
@@ -16,6 +18,8 @@ export const IMG_FAN = productSolarFan;
 export const IMG_ROUTER = productSolarRouter;
 export const IMG_SPEAKER = productSolarSpeaker;
 export const IMG_LAMP = productSolarLamp;
+export const IMG_GUIDE_CHOOSE = guideChooseSolar;
+export const IMG_GUIDE_EXPLAINED = guideSolarExplained;
 
 const LEGACY_ASSET_MAP: Record<string, string> = {
   '/src/assets/images/hero_solar_living_room_1797808477065.jpg': HERO_IMAGE,
@@ -24,6 +28,8 @@ const LEGACY_ASSET_MAP: Record<string, string> = {
   '/src/assets/images/product_solar_router_1797808476784.jpg': IMG_ROUTER,
   '/src/assets/images/product_solar_speaker_1797808477395.jpg': IMG_SPEAKER,
   '/src/assets/images/product_solar_lamp_1797808477362.jpg': IMG_LAMP,
+  '/src/assets/images/guide_choose_clean_1798029114129.jpg': IMG_GUIDE_CHOOSE,
+  '/src/assets/images/guide_solar_explained_1798029094760.jpg': IMG_GUIDE_EXPLAINED,
   '/assets/solar-hero.jpg': HERO_IMAGE,
 };
 

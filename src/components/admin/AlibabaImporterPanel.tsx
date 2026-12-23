@@ -21,10 +21,12 @@ import { CATEGORY_OPTIONS, formatRawCurrency, isSafeExternalUrl, isSafeMediaUrl,
 import { saveProduct, saveProductSupplier } from '../../lib/dataService';
 import {
   DEFAULT_IMPORT_RULES,
+  GIGL_AIR_FREIGHT_RATES,
   applyRenameRules,
   buildBookmarkletHref,
   buildExtensionZipBlob,
   calculateLandedCostAndPrice,
+  computeVariantPriceDeltaNgn,
   computeVolumetricWeightKg,
   generateSku,
   guessCategory,
@@ -65,7 +67,14 @@ interface DraftState {
   supplierSku: string;
   supplierNotes: string;
   specs: ProductSpec[];
-  variants: Array<{ id: string; label: string; skuSuffix: string; priceDeltaNgn: number; stockQuantity: number }>;
+  variants: Array<{
+    id: string;
+    label: string;
+    skuSuffix: string;
+    priceDeltaNgn: number;
+    stockQuantity: number;
+    sourcePriceUsd?: number;
+  }>;
 }
 
 function buildDraftFromRaw(raw: AlibabaRawImport, rules: ImportRules): DraftState {
@@ -136,8 +145,9 @@ function buildDraftFromRaw(raw: AlibabaRawImport, rules: ImportRules): DraftStat
       id: `var-${idx + 1}-${safeUuid().slice(0, 4)}`,
       label: v.label,
       skuSuffix: `V${idx + 1}`,
-      priceDeltaNgn: 0,
+      priceDeltaNgn: computeVariantPriceDeltaNgn(v.priceUsd, costUsd, rules),
       stockQuantity: rules.defaultStockQuantity,
+      sourcePriceUsd: v.priceUsd,
     })),
   };
 }
@@ -635,13 +645,64 @@ export function AlibabaImporterPanel({
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <h3 className="font-display text-sm font-semibold text-ink">
-                            China → Nigeria Landed Cost &amp; Profit Calculator
+                            GIGL China → Nigeria Landed Cost &amp; Profit Calculator
                           </h3>
                           <p className="text-xs text-muted">
-                            Works out supplier cost + China warehouse shipping + freight to Nigeria +
-                            customs buffer + your markup. Rate: ₦{rules.usdToNgnRate.toLocaleString()}/$.
+                            Air freight ({liveBreakdown.giglBreakdown.estimatedDays}) + China ship +
+                            VAT/insurance + markup built in for free shipping. Rate: ₦
+                            {rules.usdToNgnRate.toLocaleString()}/$.
                           </p>
                         </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="inline-flex rounded-full border border-line bg-well p-0.5 text-[11px] font-medium">
+                            {(['normal', 'sensitive'] as const).map((mode) => {
+                              const active = (rules.freightItemType ?? 'sensitive') === mode;
+                              return (
+                                <button
+                                  key={mode}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextRules: ImportRules = {
+                                      ...rules,
+                                      freightItemType: mode,
+                                      freightUsdPerKg:
+                                        mode === 'normal'
+                                          ? GIGL_AIR_FREIGHT_RATES.normalUsdPerKg
+                                          : GIGL_AIR_FREIGHT_RATES.sensitiveUsdPerKg,
+                                    };
+                                    updateRules(nextRules);
+                                    const b = calculateLandedCostAndPrice(
+                                      {
+                                        costUsd: draft.costUsd,
+                                        weightKg: draft.weightKg,
+                                        chinaShippingUsdOverride: draft.chinaShippingUsd,
+                                        flatLogisticsNgnOverride:
+                                          draft.flatLogisticsNgn > 0
+                                            ? draft.flatLogisticsNgn
+                                            : undefined,
+                                        itemTypeOverride: mode,
+                                      },
+                                      nextRules,
+                                    );
+                                    setDraft({
+                                      ...draft,
+                                      priceNgn: b.suggestedPriceNgn,
+                                      compareAtPriceNgn: b.compareAtPriceNgn
+                                        ? String(b.compareAtPriceNgn)
+                                        : '',
+                                    });
+                                  }}
+                                  className={`rounded-full px-3 py-1 transition-colors cursor-pointer ${
+                                    active
+                                      ? 'bg-ink text-canvas'
+                                      : 'text-ink-secondary hover:text-ink'
+                                  }`}
+                                >
+                                  {mode === 'normal' ? 'Normal $12.90/kg' : 'Sensitive $14.40/kg'}
+                                </button>
+                              );
+                            })}
+                          </div>
                         {(() => {
                           const volKg = computeVolumetricWeightKg(selectedRaw.packageSize);
                           if (!volKg || volKg <= draft.weightKg) return null;
@@ -675,6 +736,7 @@ export function AlibabaImporterPanel({
                             </button>
                           );
                         })()}
+                        </div>
                       </div>
 
                       {selectedRaw.priceTiers && selectedRaw.priceTiers.length > 0 && (
@@ -851,26 +913,28 @@ export function AlibabaImporterPanel({
                       <div className="grid grid-cols-2 gap-3 rounded-xl bg-well p-3.5 text-xs sm:grid-cols-4">
                         <div>
                           <p className="text-muted">Product Cost</p>
-                          <p className="mt-0.5 font-mono font-medium text-ink">
+                          <p className="mt-0.5 font-mono font-medium text-ink tabular-nums">
                             {formatRawCurrency(liveBreakdown.productCostNgn, 'NGN')}
                           </p>
                         </div>
                         <div>
-                          <p className="text-muted">China → NG Logistics</p>
-                          <p className="mt-0.5 font-mono font-medium text-ink">
+                          <p className="text-muted">
+                            GIGL Air (${liveBreakdown.intlFreightUsd.toFixed(2)})
+                          </p>
+                          <p className="mt-0.5 font-mono font-medium text-ink tabular-nums">
                             {formatRawCurrency(liveBreakdown.logisticsTotalNgn, 'NGN')}
                           </p>
                         </div>
                         <div>
                           <p className="text-muted">Total Landed Cost</p>
-                          <p className="mt-0.5 font-mono font-semibold text-ink">
+                          <p className="mt-0.5 font-mono font-semibold text-ink tabular-nums">
                             {formatRawCurrency(liveBreakdown.landedCostNgn, 'NGN')}
                           </p>
                         </div>
                         <div>
                           <p className="text-muted">Est. Profit / Margin</p>
                           <p
-                            className={`mt-0.5 font-mono font-semibold ${
+                            className={`mt-0.5 font-mono font-semibold tabular-nums ${
                               liveProfitNgn >= 0
                                 ? 'text-emerald-700 dark:text-emerald-400'
                                 : 'text-rose-600 dark:text-rose-400'
@@ -879,6 +943,15 @@ export function AlibabaImporterPanel({
                             {formatRawCurrency(liveProfitNgn, 'NGN')} ({liveMarginPct}%)
                           </p>
                         </div>
+                        <p className="col-span-2 sm:col-span-4 border-t border-line pt-2 text-[11px] text-muted">
+                          Rate: ${liveBreakdown.giglBreakdown.effectiveRateUsdPerKg.toFixed(2)}/kg
+                          {liveBreakdown.giglBreakdown.below5kgSurchargeApplied
+                            ? ` (incl. +$${liveBreakdown.giglBreakdown.surchargeUsdPerKg.toFixed(2)}/kg under 5kg surcharge)`
+                            : ''}{' '}
+                          · VAT &amp; insurance: $
+                          {liveBreakdown.giglBreakdown.vatAndInsuranceUsd.toFixed(2)} · Free
+                          shipping baked into selling price.
+                        </p>
                       </div>
 
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1309,27 +1382,75 @@ export function AlibabaImporterPanel({
                         <span>Add variant</span>
                       </button>
                     </div>
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      {[
+                        'Color: Black',
+                        'Color: White',
+                        'Plug Type: UK Plug',
+                        'Plug Type: EU Plug',
+                        'Plug Type: US Plug',
+                        'Voltage (V): 220V',
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            if (draft.variants.some((v) => v.label.toLowerCase() === preset.toLowerCase())) return;
+                            setDraft({
+                              ...draft,
+                              variants: [
+                                ...draft.variants,
+                                {
+                                  id: `var-${draft.variants.length + 1}-${safeUuid().slice(0, 4)}`,
+                                  label: preset,
+                                  skuSuffix: `V${draft.variants.length + 1}`,
+                                  priceDeltaNgn: 0,
+                                  stockQuantity: rules.defaultStockQuantity,
+                                },
+                              ],
+                            });
+                          }}
+                          className="rounded-lg border border-line bg-well px-2.5 py-1 text-ink-secondary hover:border-ink hover:text-ink cursor-pointer"
+                        >
+                          + {preset}
+                        </button>
+                      ))}
+                    </div>
                     {draft.variants.length === 0 ? (
                       <p className="text-xs text-muted">No variants captured for this product.</p>
                     ) : (
                       <div className="space-y-2">
+                        <div className="grid grid-cols-12 gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                          <span className="col-span-5">Option (Group: Value)</span>
+                          <span className="col-span-2">SKU+</span>
+                          <span className="col-span-2">Price ±₦</span>
+                          <span className="col-span-2">Stock</span>
+                          <span className="col-span-1" />
+                        </div>
                         {draft.variants.map((variant, idx) => (
                           <div
                             key={variant.id}
                             className="grid grid-cols-12 items-center gap-2"
                           >
-                            <input
-                              type="text"
-                              value={variant.label}
-                              placeholder="Option (e.g. Color: White)"
-                              onChange={(e) => {
-                                const next = draft.variants.map((v, i) =>
-                                  i === idx ? { ...v, label: e.target.value } : v,
-                                );
-                                setDraft({ ...draft, variants: next });
-                              }}
-                              className="col-span-5 min-h-[36px] rounded-lg border border-line bg-canvas px-2.5 text-xs text-ink"
-                            />
+                            <div className="col-span-5 space-y-0.5">
+                              <input
+                                type="text"
+                                value={variant.label}
+                                placeholder="e.g. Plug Type: UK Plug"
+                                onChange={(e) => {
+                                  const next = draft.variants.map((v, i) =>
+                                    i === idx ? { ...v, label: e.target.value } : v,
+                                  );
+                                  setDraft({ ...draft, variants: next });
+                                }}
+                                className="min-h-[36px] w-full rounded-lg border border-line bg-canvas px-2.5 text-xs text-ink"
+                              />
+                              {variant.sourcePriceUsd !== undefined && variant.sourcePriceUsd > 0 && (
+                                <p className="px-1 font-mono text-[10px] text-muted">
+                                  Supplier: ${variant.sourcePriceUsd}
+                                </p>
+                              )}
+                            </div>
                             <input
                               type="text"
                               value={variant.skuSuffix}
@@ -1715,6 +1836,81 @@ export function AlibabaImporterPanel({
                   className="mt-1 min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 font-mono text-xs text-ink"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-secondary">
+                  GIGL Cargo Type
+                </label>
+                <select
+                  value={rules.freightItemType ?? 'sensitive'}
+                  onChange={(e) => {
+                    const nextType = e.target.value as 'normal' | 'sensitive';
+                    updateRules({
+                      ...rules,
+                      freightItemType: nextType,
+                      freightUsdPerKg:
+                        nextType === 'normal'
+                          ? GIGL_AIR_FREIGHT_RATES.normalUsdPerKg
+                          : GIGL_AIR_FREIGHT_RATES.sensitiveUsdPerKg,
+                    });
+                  }}
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+                >
+                  <option value="sensitive">Sensitive / Battery ($14.40/kg)</option>
+                  <option value="normal">Normal Items ($12.90/kg)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-secondary">
+                  Below 5kg Surcharge ($/kg)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.1"
+                  value={rules.giglBelow5kgSurchargeUsd ?? GIGL_AIR_FREIGHT_RATES.below5kgSurchargeUsdPerKg}
+                  onChange={(e) =>
+                    updateRules({
+                      ...rules,
+                      giglBelow5kgSurchargeUsd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 font-mono text-xs text-ink"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-secondary">
+                  VAT &amp; Insurance (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={rules.freightVatPercent ?? GIGL_AIR_FREIGHT_RATES.vatAndInsurancePercent}
+                  onChange={(e) =>
+                    updateRules({
+                      ...rules,
+                      freightVatPercent: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 font-mono text-xs text-ink"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line bg-well p-4 text-xs text-ink-secondary space-y-1.5">
+              <p className="font-semibold text-ink">
+                GIG Logistics Air Freight Reference (China → Nigeria)
+              </p>
+              <p className="tabular-nums">
+                Normal: <strong>$12.90/kg</strong> (10–14 days) · Sensitive (batteries/solar):{' '}
+                <strong>$14.40/kg</strong> (~2 weeks) · Below 5kg: <strong>+$0.50/kg</strong> ·
+                Rates exclude <strong>7.5% VAT &amp; insurance</strong>.
+              </p>
+              <p className="text-[11px] text-muted">
+                Special flat rates: Phones $28/unit · Laptops $60/unit · Sea reference: $550/CBM
+                (min $118.25 / 0.2 CBM, 55–60 working days) · Free consolidation 5 days ($4/day
+                after) · Payment due within 3 days of invoice.
+              </p>
             </div>
           </section>
         </div>

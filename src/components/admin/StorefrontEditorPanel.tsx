@@ -136,15 +136,35 @@ export function StorefrontEditorPanel({
               Changes update your live storefront immediately—no rebuild or ZIP upload needed.
             </p>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-ink-secondary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={draft.showAnnouncement}
-              onChange={(e) => setDraft({ ...draft, showAnnouncement: e.target.checked })}
-              className="h-4 w-4 accent-accent"
-            />
-            <span>Show top announcement bar</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-ink-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.showAnnouncement}
+                onChange={(e) => setDraft({ ...draft, showAnnouncement: e.target.checked })}
+                className="h-4 w-4 accent-accent"
+              />
+              <span>Show top announcement bar</span>
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-ink-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.christmasMode)}
+                onChange={(e) => setDraft({ ...draft, christmasMode: e.target.checked })}
+                className="h-4 w-4 accent-accent"
+              />
+              <span>Christmas mode (snowfall &amp; holiday accents)</span>
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-ink-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.freeShippingEnabled)}
+                onChange={(e) => setDraft({ ...draft, freeShippingEnabled: e.target.checked })}
+                className="h-4 w-4 accent-accent"
+              />
+              <span>Free shipping (built into prices)</span>
+            </label>
+          </div>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">

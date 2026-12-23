@@ -9,12 +9,18 @@ import type {
 } from '../../types';
 import {
   CATEGORY_OPTIONS,
+  formatRawCurrency,
   isSafeExternalUrl,
   isSafeMediaUrl,
   isSafeModel3dUrl,
   safeUuid,
   slugify,
 } from '../../lib/format';
+import {
+  GIGL_AIR_FREIGHT_RATES,
+  calculateLandedCostAndPrice,
+  loadImportRules,
+} from '../../lib/alibabaImporter';
 import {
   saveProduct,
   saveProductSupplier,
@@ -35,6 +41,33 @@ SET file_size_limit = 26214400,
     allowed_mime_types = array['image/jpeg','image/png','image/webp','image/avif','model/gltf-binary','model/gltf+json','application/octet-stream']::text[]
 WHERE id = 'product-images';
 NOTIFY pgrst, 'reload schema';`;
+
+const STANDALONE_DESC_IMG_RE =
+  /^(\/[^\s]+|https?:\/\/[^\s]+\.(?:png|jpe?g|jfif|bmp|webp|gif|avif)(?:\?[^\s]*)?)$/i;
+const MARKDOWN_DESC_IMG_RE = /^!\[[^\]]*\]\(([^)\s]+)\)$/;
+
+function splitDescriptionAndImages(raw: string): { text: string; images: string[] } {
+  const lines = (raw || '').split(/\r?\n/);
+  const textLines: string[] = [];
+  const images: string[] = [];
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    const md = trimmed.match(MARKDOWN_DESC_IMG_RE);
+    if (md && isSafeMediaUrl(md[1].trim())) {
+      images.push(md[1].trim());
+      continue;
+    }
+    if (STANDALONE_DESC_IMG_RE.test(trimmed) && isSafeMediaUrl(trimmed)) {
+      images.push(trimmed);
+      continue;
+    }
+    textLines.push(rawLine);
+  }
+  return {
+    text: textLines.join('\n').replace(/\n{3,}/g, '\n\n').trim(),
+    images: Array.from(new Set(images)),
+  };
+}
 
 interface ProductEditorDrawerProps {
   product: Product | null;
@@ -57,7 +90,14 @@ export function ProductEditorDrawer({
   const [slug, setSlug] = useState(product?.slug ?? '');
   const [category, setCategory] = useState<ProductCategory>(product?.category ?? 'solar_fans');
   const [shortTagline, setShortTagline] = useState(product?.shortTagline ?? '');
-  const [description, setDescription] = useState(product?.description ?? '');
+  const initialDesc = useMemo(
+    () => splitDescriptionAndImages(product?.description ?? ''),
+    [product?.id],
+  );
+  const [description, setDescription] = useState(initialDesc.text);
+  const [descImages, setDescImages] = useState<string[]>(initialDesc.images);
+  const [newDescImageUrl, setNewDescImageUrl] = useState('');
+  const [uploadingDescImage, setUploadingDescImage] = useState(false);
   const [priceNgn, setPriceNgn] = useState(String(product?.priceNgn ?? 0));
   const [compareAtPriceNgn, setCompareAtPriceNgn] = useState(
     product?.compareAtPriceNgn ? String(product.compareAtPriceNgn) : '',
@@ -90,15 +130,58 @@ export function ProductEditorDrawer({
   const [error, setError] = useState<string | null>(null);
 
   // Staff-only supplier & China -> Nigeria logistics tracking
+  const [importRules] = useState(() => loadImportRules());
   const [supplierUrl, setSupplierUrl] = useState(supplierInfo?.supplierUrl ?? '');
   const [supplierName, setSupplierName] = useState(supplierInfo?.supplierName ?? '');
   const [supplierSku, setSupplierSku] = useState(supplierInfo?.supplierSku ?? '');
   const [costUsd, setCostUsd] = useState(supplierInfo?.costUsd ? String(supplierInfo.costUsd) : '');
   const [weightKg, setWeightKg] = useState(supplierInfo?.weightKg ? String(supplierInfo.weightKg) : '');
+  const [chinaShippingUsd, setChinaShippingUsd] = useState(
+    supplierInfo?.chinaShippingUsd !== undefined
+      ? String(supplierInfo.chinaShippingUsd)
+      : String(importRules.chinaDomesticShippingUsd ?? 2),
+  );
+  const [freightItemType, setFreightItemType] = useState<'normal' | 'sensitive'>(
+    importRules.freightItemType ?? 'sensitive',
+  );
+  const [includeVatAndIns, setIncludeVatAndIns] = useState(true);
+  const [usdRate, setUsdRate] = useState(String(importRules.usdToNgnRate || 1600));
   const [logisticsCostNgn, setLogisticsCostNgn] = useState(
     supplierInfo?.logisticsCostNgn ? String(supplierInfo.logisticsCostNgn) : '',
   );
   const [supplierNotes, setSupplierNotes] = useState(supplierInfo?.supplierNotes ?? '');
+
+  const livePricing = useMemo(() => {
+    const parsedUsdRate = Math.max(1, Number(usdRate) || 1600);
+    const parsedCostUsd = Math.max(0, Number(costUsd) || 0);
+    const parsedWeightKg = Math.max(0, Number(weightKg) || 0);
+    const parsedChinaUsd = Math.max(0, Number(chinaShippingUsd) || 0);
+    const breakdown = calculateLandedCostAndPrice(
+      {
+        costUsd: parsedCostUsd,
+        weightKg: parsedWeightKg,
+        chinaShippingUsdOverride: parsedChinaUsd,
+        itemTypeOverride: freightItemType,
+        vatPercentOverride: includeVatAndIns ? GIGL_AIR_FREIGHT_RATES.vatAndInsurancePercent : 0,
+      },
+      {
+        ...importRules,
+        usdToNgnRate: parsedUsdRate,
+        freightMode: 'per_kg',
+        freightItemType,
+      },
+    );
+    const currentPrice = Math.max(0, Number(priceNgn) || 0);
+    const profitNgn = currentPrice - breakdown.landedCostNgn;
+    const marginPct = currentPrice > 0 ? Math.round((profitNgn / currentPrice) * 1000) / 10 : 0;
+    return {
+      breakdown,
+      currentPrice,
+      profitNgn,
+      marginPct,
+      hasInputs: parsedCostUsd > 0 || parsedWeightKg > 0,
+    };
+  }, [costUsd, weightKg, chinaShippingUsd, freightItemType, includeVatAndIns, usdRate, priceNgn, importRules]);
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>, addToGallery = false) => {
     const inputEl = e.currentTarget;
@@ -216,6 +299,10 @@ export function ProductEditorDrawer({
     const finalGallery = finalMain
       ? [finalMain, ...galleryUrls.filter((u) => u !== finalMain)]
       : galleryUrls;
+    const descImgLines = descImages
+      .filter((u) => u.trim() && (u.startsWith('data:image/') || isSafeMediaUrl(u.trim())))
+      .map((u) => `![${title.trim() || 'Product'} detail](${u.trim()})`);
+    const finalDescription = [description.trim(), ...descImgLines].filter(Boolean).join('\n\n');
 
     setSaving(true);
     try {
@@ -226,7 +313,7 @@ export function ProductEditorDrawer({
         slug: slug.trim() || slugify(title),
         category,
         shortTagline: shortTagline.trim(),
-        description: description.trim(),
+        description: finalDescription,
         specs: specs.filter((s) => s.label.trim() && s.value.trim()),
         priceNgn: parsedPrice,
         compareAtPriceNgn: parsedCompare && parsedCompare > 0 ? parsedCompare : null,
@@ -245,9 +332,16 @@ export function ProductEditorDrawer({
         supplierName.trim() ||
         supplierSku.trim() ||
         costUsd.trim() ||
+        weightKg.trim() ||
         logisticsCostNgn.trim() ||
         supplierNotes.trim()
       ) {
+        const computedLogistics =
+          Number(logisticsCostNgn) > 0
+            ? Number(logisticsCostNgn)
+            : livePricing.hasInputs
+              ? livePricing.breakdown.logisticsTotalNgn
+              : 0;
         savedSupplier = await saveProductSupplier({
           productId: saved.id,
           supplierUrl,
@@ -255,8 +349,8 @@ export function ProductEditorDrawer({
           supplierSku,
           costUsd: Number(costUsd) || 0,
           weightKg: Number(weightKg) || 0,
-          chinaShippingUsd: supplierInfo?.chinaShippingUsd ?? 0,
-          logisticsCostNgn: Number(logisticsCostNgn) || 0,
+          chinaShippingUsd: Number(chinaShippingUsd) || 0,
+          logisticsCostNgn: computedLogistics,
           supplierNotes,
         });
       }
@@ -426,13 +520,13 @@ export function ProductEditorDrawer({
               </div>
             </div>
 
-            {/* Optional 3D Showroom Model (.glb / .gltf) */}
+            {/* Optional 3D Product Model (.glb / .gltf) */}
             <div className="rounded-2xl border border-line bg-well p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Box className="h-4 w-4 text-accent" />
                   <span className="text-xs font-semibold text-ink">
-                    3D Showroom Model (Optional .glb)
+                    3D Product Model (Optional .glb)
                   </span>
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-accent hover:underline">
@@ -629,6 +723,176 @@ export function ProductEditorDrawer({
                 />
               </div>
 
+              {/* Live Supplier Cost, GIGL Air Freight & Margin Calculator */}
+              <div className="sm:col-span-2 rounded-2xl border border-line bg-well p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-ink">
+                      Cost, GIGL Air Freight &amp; Margin (Staff Only)
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      Bake China → Nigeria air freight into your selling price so shoppers see free shipping.
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-[11px] font-medium">
+                    <button
+                      type="button"
+                      onClick={() => setFreightItemType('normal')}
+                      className={`rounded-full px-3 py-1 transition-colors cursor-pointer ${
+                        freightItemType === 'normal'
+                          ? 'bg-ink text-canvas'
+                          : 'text-ink-secondary hover:text-ink'
+                      }`}
+                    >
+                      Normal $12.90/kg
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFreightItemType('sensitive')}
+                      className={`rounded-full px-3 py-1 transition-colors cursor-pointer ${
+                        freightItemType === 'sensitive'
+                          ? 'bg-ink text-canvas'
+                          : 'text-ink-secondary hover:text-ink'
+                      }`}
+                    >
+                      Sensitive $14.40/kg
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-secondary">
+                      Supplier Cost ($)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={costUsd}
+                      onChange={(e) => setCostUsd(e.target.value)}
+                      placeholder="17.50"
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-secondary">
+                      Weight (kg)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={weightKg}
+                      onChange={(e) => setWeightKg(e.target.value)}
+                      placeholder="2.5"
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-secondary">
+                      China Ship ($)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={chinaShippingUsd}
+                      onChange={(e) => setChinaShippingUsd(e.target.value)}
+                      placeholder="2"
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-secondary">
+                      USD → NGN
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={usdRate}
+                      onChange={(e) => setUsdRate(e.target.value)}
+                      placeholder="1600"
+                      className="mt-1 min-h-[36px] w-full rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeVatAndIns}
+                      onChange={(e) => setIncludeVatAndIns(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-accent"
+                    />
+                    <span>Include 7.5% VAT &amp; insurance</span>
+                  </label>
+                  <span className="font-mono text-muted">
+                    ETA: {livePricing.breakdown.giglBreakdown.estimatedDays}
+                    {livePricing.breakdown.giglBreakdown.below5kgSurchargeApplied
+                      ? ` · +$${livePricing.breakdown.giglBreakdown.surchargeUsdPerKg.toFixed(2)}/kg (<5kg)`
+                      : ''}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface p-3 text-xs sm:grid-cols-4">
+                  <div>
+                    <p className="text-[11px] text-muted">Product Cost</p>
+                    <p className="mt-0.5 font-mono font-medium text-ink tabular-nums">
+                      {formatRawCurrency(livePricing.breakdown.productCostNgn, 'NGN')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted">
+                      GIGL Freight (${livePricing.breakdown.intlFreightUsd.toFixed(2)})
+                    </p>
+                    <p className="mt-0.5 font-mono font-medium text-ink tabular-nums">
+                      {formatRawCurrency(livePricing.breakdown.intlFreightNgn, 'NGN')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted">Landed Cost</p>
+                    <p className="mt-0.5 font-mono font-semibold text-ink tabular-nums">
+                      {formatRawCurrency(livePricing.breakdown.landedCostNgn, 'NGN')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted">Profit / Margin</p>
+                    <p
+                      className={`mt-0.5 font-mono font-semibold tabular-nums ${
+                        livePricing.profitNgn >= 0
+                          ? 'text-[#15803D] dark:text-[#4ADE80]'
+                          : 'text-[#B91C1C] dark:text-[#FCA5A5]'
+                      }`}
+                    >
+                      {formatRawCurrency(livePricing.profitNgn, 'NGN')} ({livePricing.marginPct}%)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <p className="text-[11px] text-muted">
+                    Phones $28 flat · Laptops $60 flat · 5 days free consolidation ($4/day after)
+                  </p>
+                  {livePricing.breakdown.suggestedPriceNgn > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPriceNgn(String(livePricing.breakdown.suggestedPriceNgn));
+                        if (livePricing.breakdown.compareAtPriceNgn) {
+                          setCompareAtPriceNgn(String(livePricing.breakdown.compareAtPriceNgn));
+                        }
+                        setLogisticsCostNgn(String(livePricing.breakdown.logisticsTotalNgn));
+                      }}
+                      className="inline-flex min-h-[34px] items-center rounded-full bg-ink px-3.5 text-[11px] font-medium text-canvas transition-opacity hover:opacity-90 cursor-pointer"
+                    >
+                      Apply suggested price ({formatRawCurrency(livePricing.breakdown.suggestedPriceNgn, 'NGN')})
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-ink-secondary">Stock quantity</label>
                 <input
@@ -663,18 +927,143 @@ export function ProductEditorDrawer({
                 />
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-ink-secondary">Full description</label>
-                <textarea
-                  rows={5}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Write product details, benefits, and usage notes. Tip: start lines with '- ' for bullets, or paste an image URL on its own line to display it inside the description."
-                  className="mt-1 w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
-                />
-                <p className="mt-1 text-[11px] text-muted">
-                  Gallery photos also appear automatically in the visual Product Description section below the fold.
-                </p>
+              <div className="sm:col-span-2 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink-secondary">
+                    Full description
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Write product details, benefits, and usage notes. Tip: start lines with '- ' for bullets."
+                    className="mt-1 w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
+                  />
+                </div>
+
+                {/* Dedicated Description Images uploader & manager */}
+                <div className="rounded-2xl border border-line bg-well p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-semibold text-ink">
+                        Description Images ({descImages.length})
+                      </span>
+                      <p className="text-[11px] text-muted">
+                        Rendered inline inside the Product Description section below the fold.
+                      </p>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-accent hover:underline">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{uploadingDescImage ? 'Uploading...' : 'Upload description photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.avif"
+                        disabled={uploadingDescImage}
+                        onChange={async (e) => {
+                          const inputEl = e.currentTarget;
+                          const file = inputEl.files?.[0];
+                          inputEl.value = '';
+                          if (!file) return;
+                          if (!file.type.startsWith('image/') && !/\.(jpe?g|jfif|png|webp|avif)$/i.test(file.name)) {
+                            setError('Please select a valid JPG, PNG, WebP, or AVIF image file.');
+                            return;
+                          }
+                          setError(null);
+                          setUploadingDescImage(true);
+                          try {
+                            const url = await uploadProductImage(file);
+                            setDescImages((prev) => (prev.includes(url) ? prev : [...prev, url]));
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Description image upload failed.');
+                          } finally {
+                            setUploadingDescImage(false);
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {descImages.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+                      {descImages.map((url, idx) => (
+                        <div
+                          key={`${url}-${idx}`}
+                          className="group relative aspect-[4/3] overflow-hidden rounded-xl border border-line bg-surface"
+                        >
+                          <ProductImage src={url} alt={`Description ${idx + 1}`} className="h-full w-full" />
+                          <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() =>
+                                setDescImages((prev) => {
+                                  const next = [...prev];
+                                  [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                  return next;
+                                })
+                              }
+                              aria-label="Move image earlier"
+                              className="flex h-5 w-5 items-center justify-center rounded bg-black/70 text-[10px] text-white disabled:opacity-30 cursor-pointer"
+                            >
+                              ←
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === descImages.length - 1}
+                              onClick={() =>
+                                setDescImages((prev) => {
+                                  const next = [...prev];
+                                  [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                  return next;
+                                })
+                              }
+                              aria-label="Move image later"
+                              className="flex h-5 w-5 items-center justify-center rounded bg-black/70 text-[10px] text-white disabled:opacity-30 cursor-pointer"
+                            >
+                              →
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDescImages((prev) => prev.filter((_, i) => i !== idx))}
+                            aria-label="Remove description image"
+                            className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-rose-600 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newDescImageUrl}
+                      onChange={(e) => setNewDescImageUrl(e.target.value)}
+                      placeholder="Paste description image URL (https://...)"
+                      className="min-h-[36px] flex-1 rounded-lg border border-line bg-surface px-3 text-xs text-ink"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trimmed = newDescImageUrl.trim();
+                        if (!trimmed) return;
+                        if (!isSafeMediaUrl(trimmed)) {
+                          setError('Description image URL must start with https:// or /.');
+                          return;
+                        }
+                        setError(null);
+                        setDescImages((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+                        setNewDescImageUrl('');
+                      }}
+                      className="min-h-[36px] rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 

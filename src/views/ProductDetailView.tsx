@@ -1,7 +1,10 @@
-import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type TouchEvent } from 'react';
 import {
   ArrowLeft,
   Box,
+  ChevronLeft,
+  ChevronRight,
+  Expand,
   Heart,
   Images,
   MessageCircle,
@@ -10,6 +13,7 @@ import {
   ShieldCheck,
   Star,
   Truck,
+  X,
 } from 'lucide-react';
 import type {
   CurrencyCode,
@@ -97,6 +101,7 @@ interface ProductDetailViewProps {
   countries: ShippingCountry[];
   currency: CurrencyCode;
   settings: StoreSettings;
+  customerEmail?: string | null;
   wishlisted: boolean;
   onToggleWishlist: (productId: string) => void;
   onReviewAdded: (review: ProductReview) => void;
@@ -112,6 +117,7 @@ export function ProductDetailView({
   countries: _countries,
   currency,
   settings,
+  customerEmail,
   wishlisted,
   onToggleWishlist,
   onReviewAdded,
@@ -126,26 +132,76 @@ export function ProductDetailView({
 
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [mediaMode, setMediaMode] = useState<'photos' | '3d'>('photos');
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     product.variants[0]?.id ?? null,
   );
   const [quantity, setQuantity] = useState(1);
 
-  // Review form state
+  // Review form state (verified buyers only)
   const [revName, setRevName] = useState('');
-  const [revEmail, setRevEmail] = useState('');
+  const [revEmail, setRevEmail] = useState(customerEmail ?? '');
+  const [revOrderRef, setRevOrderRef] = useState('');
   const [revRating, setRevRating] = useState(5);
   const [revTitle, setRevTitle] = useState('');
   const [revBody, setRevBody] = useState('');
   const [revBusy, setRevBusy] = useState(false);
-  const [revMessage, setRevMessage] = useState<string | null>(null);
+  const [revMessage, setRevMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [restockEmail, setRestockEmail] = useState('');
   const [restockDone, setRestockDone] = useState(false);
   const [restockError, setRestockError] = useState<string | null>(null);
 
+  const showPrevImage = useCallback(() => {
+    setActiveImgIdx((prev) => (prev - 1 + gallery.length) % gallery.length);
+  }, [gallery.length]);
+
+  const showNextImage = useCallback(() => {
+    setActiveImgIdx((prev) => (prev + 1) % gallery.length);
+  }, [gallery.length]);
+
+  const handleGalleryTouchStart = (e: TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleGalleryTouchEnd = (e: TouchEvent) => {
+    if (touchStartXRef.current === null || gallery.length <= 1) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const delta = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(delta) > 40) {
+      if (delta < 0) showNextImage();
+      else showPrevImage();
+    }
+  };
+
+  useEffect(() => {
+    if (mediaMode !== 'photos' && !lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
+      if (e.key === 'ArrowLeft' && gallery.length > 1) {
+        showPrevImage();
+      } else if (e.key === 'ArrowRight' && gallery.length > 1) {
+        showNextImage();
+      } else if (e.key === 'Escape' && lightboxOpen) {
+        setLightboxOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mediaMode, lightboxOpen, gallery.length, showPrevImage, showNextImage]);
+
+  useEffect(() => {
+    if (customerEmail && !revEmail) {
+      setRevEmail(customerEmail);
+    }
+  }, [customerEmail]);
+
   useEffect(() => {
     setActiveImgIdx(0);
     setMediaMode('photos');
+    setLightboxOpen(false);
     setSelectedVariantId(product.variants[0]?.id ?? null);
     setQuantity(1);
     setRestockDone(false);
@@ -218,19 +274,24 @@ export function ProductDetailView({
         productId: product.id,
         authorName: revName,
         authorEmail: revEmail,
+        orderRef: revOrderRef.trim() || undefined,
         rating: revRating,
         title: revTitle,
         body: revBody,
       });
       onReviewAdded(created);
       setRevName('');
-      setRevEmail('');
+      if (!customerEmail) setRevEmail('');
+      setRevOrderRef('');
       setRevTitle('');
       setRevBody('');
       setRevRating(5);
-      setRevMessage('Thank you! Your review is now live.');
+      setRevMessage({ text: 'Thank you! Your verified review is now live.', ok: true });
     } catch (err) {
-      setRevMessage(err instanceof Error ? err.message : 'Unable to submit review.');
+      setRevMessage({
+        text: err instanceof Error ? err.message : 'Unable to submit review.',
+        ok: false,
+      });
     } finally {
       setRevBusy(false);
     }
@@ -308,53 +369,128 @@ export function ProductDetailView({
                 </Suspense>
               </SectionErrorBoundary>
             ) : (
-              <>
-                <div className="flex justify-center">
-                  <div className="relative inline-flex w-fit max-w-full items-center justify-center overflow-hidden rounded-3xl bg-well">
-                    <ProductImage
-                      key={gallery[activeImgIdx]}
-                      src={gallery[activeImgIdx] ?? ''}
-                      alt={product.title}
-                      naturalSize
-                      objectPosition={product.imagePosition}
-                      fallbackLabel={product.title}
-                      className="max-h-[540px] animate-fade-rise"
-                    />
-                    {discountPct && (
-                      <span className="absolute left-3.5 top-3.5 rounded-full bg-ink px-3 py-1 font-mono text-xs font-semibold text-canvas shadow-sm">
-                        Save {discountPct}%
-                      </span>
-                    )}
-                  </div>
-                </div>
-
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                {/* Desktop vertical thumbnail rail kept right next to main image */}
                 {gallery.length > 1 && (
-                  <div className="overflow-x-auto pb-1">
-                    <div className="mx-auto flex w-fit gap-3">
+                  <div className="hidden sm:flex sm:w-20 sm:shrink-0 sm:flex-col sm:gap-2.5 sm:max-h-[480px] sm:overflow-y-auto pr-0.5">
+                    {gallery.map((img, idx) => (
+                      <button
+                        key={`rail-${img}-${idx}`}
+                        type="button"
+                        onClick={() => setActiveImgIdx(idx)}
+                        aria-label={`View image ${idx + 1}`}
+                        className={`flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 bg-well p-1 transition-all cursor-pointer ${
+                          idx === activeImgIdx
+                            ? 'border-ink opacity-100'
+                            : 'border-transparent opacity-65 hover:opacity-100'
+                        }`}
+                      >
+                        <ProductImage
+                          src={img}
+                          alt={`${product.title} thumbnail ${idx + 1}`}
+                          naturalSize
+                          className="h-full w-full object-contain"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Main Swipeable Gallery Frame */}
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div
+                    onTouchStart={handleGalleryTouchStart}
+                    onTouchEnd={handleGalleryTouchEnd}
+                    className="group relative flex h-[320px] w-full items-center justify-center overflow-hidden rounded-3xl border border-line/70 bg-well p-2 sm:h-[420px] lg:h-[480px]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => gallery[activeImgIdx] && setLightboxOpen(true)}
+                      aria-label="Zoom product image"
+                      className="flex h-full w-full items-center justify-center cursor-zoom-in"
+                    >
+                      <ProductImage
+                        key={gallery[activeImgIdx]}
+                        src={gallery[activeImgIdx] ?? ''}
+                        alt={product.title}
+                        naturalSize
+                        objectPosition={product.imagePosition}
+                        fallbackLabel={product.title}
+                        className="max-h-full max-w-full object-contain animate-fade-rise"
+                      />
+                    </button>
+
+                    {/* Prev / Next arrows */}
+                    {gallery.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={showPrevImage}
+                          aria-label="Previous image"
+                          className="absolute left-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-sm backdrop-blur-xs transition-opacity hover:bg-surface sm:opacity-85 sm:group-hover:opacity-100 cursor-pointer"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={showNextImage}
+                          aria-label="Next image"
+                          className="absolute right-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-sm backdrop-blur-xs transition-opacity hover:bg-surface sm:opacity-85 sm:group-hover:opacity-100 cursor-pointer"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+
+                    {/* Bottom utility controls: counter + zoom */}
+                    <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between">
+                      {gallery.length > 1 ? (
+                        <span className="rounded-md bg-black/60 px-2.5 py-1 font-mono text-[11px] font-medium text-white backdrop-blur-xs tabular-nums">
+                          {activeImgIdx + 1} / {gallery.length}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      {gallery[activeImgIdx] && (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxOpen(true)}
+                          aria-label="Open fullscreen view"
+                          className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-xs transition-opacity hover:bg-black/80 cursor-pointer"
+                        >
+                          <Expand className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Mobile horizontal thumbnail strip directly beneath constrained main photo */}
+                  {gallery.length > 1 && (
+                    <div className="flex gap-2 overflow-x-auto pb-1 sm:hidden">
                       {gallery.map((img, idx) => (
                         <button
-                          key={`${img}-${idx}`}
+                          key={`mob-${img}-${idx}`}
                           type="button"
                           onClick={() => setActiveImgIdx(idx)}
                           aria-label={`View image ${idx + 1}`}
-                          className={`flex h-20 w-fit shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 bg-well transition-all cursor-pointer ${
+                          className={`flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 bg-well p-1 transition-all cursor-pointer ${
                             idx === activeImgIdx
                               ? 'border-ink opacity-100'
-                              : 'border-transparent opacity-65 hover:opacity-100'
+                              : 'border-transparent opacity-65'
                           }`}
                         >
                           <ProductImage
                             src={img}
                             alt={`${product.title} ${idx + 1}`}
                             naturalSize
-                            className="max-h-20"
+                            className="h-full w-full object-contain"
                           />
                         </button>
                       ))}
                     </div>
-                  </div>
-                )}
-              </>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </div>
@@ -390,6 +526,11 @@ export function ProductDetailView({
                   {formatMoney(product.compareAtPriceNgn, currency, settings.ngnToGhsRate)}
                 </span>
               )}
+              {discountPct && (
+                <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-[11px] font-semibold text-canvas tabular-nums">
+                  Save {discountPct}%
+                </span>
+              )}
             </div>
 
             <p className="mt-1.5 text-xs text-muted">
@@ -398,39 +539,66 @@ export function ProductDetailView({
                 : `${effectiveStock} units available for dispatch`}
             </p>
 
-            {/* Variant Selector */}
-            {product.variants.length > 0 && (
-              <div className="mt-6">
-                <p className="text-xs font-semibold text-ink">Choose option</p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {product.variants.map((variant) => {
-                    const selected = variant.id === selectedVariantId;
-                    return (
-                      <button
-                        key={variant.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedVariantId(variant.id);
-                          setQuantity(1);
-                        }}
-                        className={`min-h-[40px] rounded-xl border px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
-                          selected
-                            ? 'border-ink bg-ink text-canvas'
-                            : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink'
-                        }`}
-                      >
-                        {variant.label}
-                        {variant.priceDeltaNgn > 0 && (
-                          <span className="ml-1.5 font-mono opacity-80">
-                            +{formatMoney(variant.priceDeltaNgn, currency, settings.ngnToGhsRate)}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+            {/* Variant Selector (grouped by attribute when labeled "Group: Value") */}
+            {product.variants.length > 0 && (() => {
+              const groups = new Map<string, Array<{ variant: (typeof product.variants)[number]; displayLabel: string }>>();
+              for (const variant of product.variants) {
+                const colonIdx = variant.label.indexOf(':');
+                const groupName = colonIdx > 0 && colonIdx < 28 ? variant.label.slice(0, colonIdx).trim() : 'Choose option';
+                const displayLabel = colonIdx > 0 && colonIdx < 28 ? variant.label.slice(colonIdx + 1).trim() || variant.label : variant.label;
+                const list = groups.get(groupName) ?? [];
+                list.push({ variant, displayLabel });
+                groups.set(groupName, list);
+              }
+              return (
+                <div className="mt-6 space-y-4">
+                  {Array.from(groups.entries()).map(([groupName, entries]) => (
+                    <div key={groupName}>
+                      <p className="text-xs font-semibold text-ink">
+                        {groupName}
+                        {(() => {
+                          const match = entries.find((e) => e.variant.id === selectedVariantId);
+                          return match ? (
+                            <span className="ml-1.5 font-normal text-muted">— {match.displayLabel}</span>
+                          ) : null;
+                        })()}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {entries.map(({ variant, displayLabel }) => {
+                          const selected = variant.id === selectedVariantId;
+                          const oos = variant.stockQuantity <= 0;
+                          return (
+                            <button
+                              key={variant.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedVariantId(variant.id);
+                                setQuantity(1);
+                              }}
+                              className={`min-h-[40px] rounded-xl border px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
+                                selected
+                                  ? 'border-ink bg-ink text-canvas'
+                                  : oos
+                                    ? 'border-line bg-well text-muted line-through hover:border-line-strong'
+                                    : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink'
+                              }`}
+                            >
+                              <span>{displayLabel}</span>
+                              {variant.priceDeltaNgn !== 0 && (
+                                <span className="ml-1.5 font-mono opacity-80 tabular-nums">
+                                  {variant.priceDeltaNgn > 0 ? '+' : '-'}
+                                  {formatMoney(Math.abs(variant.priceDeltaNgn), currency, settings.ngnToGhsRate)}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {shortIntro && (
               <p className="mt-6 text-sm leading-relaxed text-ink-secondary sm:text-base line-clamp-3">
@@ -561,9 +729,15 @@ export function ProductDetailView({
               <div className="flex items-start gap-3">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} />
                 <div>
-                  <p className="font-medium text-ink">Dispatched via {settings.logisticsPartner}</p>
+                  <p className="font-medium text-ink">
+                    {settings.freeShippingEnabled
+                      ? `Free Shipping via ${settings.logisticsPartner}`
+                      : `Dispatched via ${settings.logisticsPartner}`}
+                  </p>
                   <p className="text-xs text-muted">
-                    Standard delivery 7–15 business days across Nigeria &amp; Ghana (faster when locally stocked)
+                    {settings.freeShippingEnabled
+                      ? 'Shipping fee included in price · Estimated delivery 10–14 days via air freight'
+                      : 'Standard delivery 10–14 days across Nigeria & Ghana (faster when locally stocked)'}
                   </p>
                 </div>
               </div>
@@ -751,7 +925,13 @@ export function ProductDetailView({
               onSubmit={handleReviewSubmit}
               className="rounded-2xl border border-line bg-surface p-6 space-y-4"
             >
-              <h3 className="font-display text-base font-semibold text-ink">Write a review</h3>
+              <div>
+                <h3 className="font-display text-base font-semibold text-ink">Write a review</h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  Verified buyers only — enter the email (and optional order ref) from a paid order
+                  containing this product.
+                </p>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-ink-secondary">Rating</label>
                 <div className="mt-1.5 flex items-center gap-1">
@@ -786,10 +966,17 @@ export function ProductDetailView({
                   type="email"
                   value={revEmail}
                   onChange={(e) => setRevEmail(e.target.value)}
-                  placeholder="Email (not shown)"
+                  placeholder="Checkout email (not shown)"
                   className="min-h-[42px] rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink"
                 />
               </div>
+              <input
+                type="text"
+                value={revOrderRef}
+                onChange={(e) => setRevOrderRef(e.target.value.toUpperCase())}
+                placeholder="Order reference (optional, e.g. CE-123456)"
+                className="min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 font-mono text-xs uppercase text-ink"
+              />
               <input
                 type="text"
                 value={revTitle}
@@ -805,13 +992,24 @@ export function ProductDetailView({
                 placeholder="How has it performed for you?"
                 className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink"
               />
-              {revMessage && <p className="text-xs font-medium text-accent">{revMessage}</p>}
+              {revMessage && (
+                <p
+                  role={revMessage.ok ? 'status' : 'alert'}
+                  className={`text-xs font-medium ${
+                    revMessage.ok
+                      ? 'text-[#15803D] dark:text-[#4ADE80]'
+                      : 'text-[#B91C1C] dark:text-[#FCA5A5]'
+                  }`}
+                >
+                  {revMessage.text}
+                </p>
+              )}
               <button
                 type="submit"
                 disabled={revBusy}
                 className="min-h-[42px] w-full rounded-full bg-ink text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
-                {revBusy ? 'Posting...' : 'Submit Review'}
+                {revBusy ? 'Verifying & posting...' : 'Submit Verified Review'}
               </button>
             </form>
           </div>
@@ -878,6 +1076,67 @@ export function ProductDetailView({
           </button>
         </div>
       </div>
+      {/* Fullscreen Image Zoom Lightbox */}
+      {lightboxOpen && gallery[activeImgIdx] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Product image viewer"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/92 p-4 no-print"
+          onClick={() => setLightboxOpen(false)}
+          onTouchStart={handleGalleryTouchStart}
+          onTouchEnd={handleGalleryTouchEnd}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(false)}
+            aria-label="Close fullscreen view"
+            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+
+          {gallery.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  showPrevImage();
+                }}
+                aria-label="Previous image"
+                className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer sm:left-6"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  showNextImage();
+                }}
+                aria-label="Next image"
+                className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer sm:right-6"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </>
+          )}
+
+          <img
+            src={resolveMediaUrl(gallery[activeImgIdx])}
+            alt={`${product.title} enlarged`}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain"
+          />
+
+          {gallery.length > 1 && (
+            <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-3.5 py-1 font-mono text-xs text-white tabular-nums">
+              {activeImgIdx + 1} / {gallery.length}
+            </span>
+          )}
+        </div>
+      )}
     </main>
   );
 }
