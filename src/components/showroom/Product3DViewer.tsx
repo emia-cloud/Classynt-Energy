@@ -302,19 +302,23 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
 
     if (product.model3dUrl?.trim()) {
       setModelStatus('loading_glb');
-      void loadCustomGlbAssembly(product.model3dUrl)
-        .then((glbAsm) => {
-          if (disposed) {
-            glbAsm.dispose();
-            return;
-          }
-          mountAssembly(glbAsm);
-          setModelStatus('custom_glb');
-          requestDraw();
-        })
-        .catch(() => {
-          if (!disposed) setModelStatus('procedural');
-        });
+      try {
+        void loadCustomGlbAssembly(product.model3dUrl)
+          .then((glbAsm) => {
+            if (disposed) {
+              glbAsm.dispose();
+              return;
+            }
+            mountAssembly(glbAsm);
+            setModelStatus('custom_glb');
+            requestDraw();
+          })
+          .catch(() => {
+            if (!disposed) setModelStatus('procedural');
+          });
+      } catch {
+        if (!disposed) setModelStatus('procedural');
+      }
     } else {
       setModelStatus('procedural');
     }

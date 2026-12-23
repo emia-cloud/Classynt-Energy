@@ -581,22 +581,21 @@ export async function uploadProductModel3d(file: File): Promise<string> {
   if (!isGlb && !isGltf) {
     throw new Error('Please upload a .glb or .gltf 3D model file.');
   }
-  const maxBytes = isSupabaseConfigured && supabase ? 20 * 1024 * 1024 : 3.5 * 1024 * 1024;
+  const maxBytes = 35 * 1024 * 1024;
   if (file.size > maxBytes) {
-    throw new Error(
-      isSupabaseConfigured && supabase
-        ? '3D model must be 20 MB or smaller.'
-        : 'Preview upload must be 3.5 MB or smaller (or paste an https:// .glb URL).',
-    );
+    throw new Error('3D model must be 35 MB or smaller. Please compress large files on gltf.report first.');
   }
 
-  if (!isSupabaseConfigured || !supabase) {
-    return new Promise((resolve, reject) => {
+  const readAsDataUrl = (): Promise<string> =>
+    new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(new Error('Could not read selected 3D model file.'));
       reader.readAsDataURL(file);
     });
+
+  if (!isSupabaseConfigured || !supabase) {
+    return readAsDataUrl();
   }
 
   const ext = isGlb ? 'glb' : 'gltf';
@@ -606,7 +605,11 @@ export async function uploadProductModel3d(file: File): Promise<string> {
   const { error } = await supabase.storage
     .from('product-images')
     .upload(filePath, file, { upsert: false, contentType });
-  if (error) throw error;
+
+  if (error) {
+    // Graceful fallback to data URL if Supabase storage bucket permissions/policies are missing
+    return readAsDataUrl();
+  }
 
   const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
   return data.publicUrl;
