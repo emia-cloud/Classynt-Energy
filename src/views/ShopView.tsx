@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Box,
   ChevronLeft,
@@ -21,7 +21,12 @@ import type {
 import { CATEGORY_LABELS, formatMoney } from '../lib/format';
 import { ProductCard } from '../components/ProductCard';
 import { ProductImage } from '../components/ProductImage';
-import { ShowroomExperience } from '../components/showroom/ShowroomExperience';
+
+const ShowroomExperience = lazy(() =>
+  import('../components/showroom/ShowroomExperience').then((m) => ({
+    default: m.ShowroomExperience,
+  })),
+);
 
 interface ShopViewProps {
   products: Product[];
@@ -303,30 +308,45 @@ export function ShopView({
   if (viewMode === 'showroom') {
     return (
       <main className="w-full max-w-full bg-canvas">
-        <ShowroomExperience
-          products={products}
-          settings={settings}
-          currency={currency}
-          theme={theme}
-          category={category}
-          viewMode={viewMode}
-          onChangeCategory={(cat) => {
-            setCategory(cat);
-            setPage(1);
-          }}
-          onChangeViewMode={setViewMode}
-          onChangeCurrency={onChangeCurrency}
-          onOpenProduct={onOpenProduct}
-          onAddToBag={(product, qty = 1, variantId, variantLabel) => {
-            if (onAddToBag) {
-              onAddToBag(product, qty, variantId, variantLabel);
-            } else {
-              onQuickAdd(product);
-            }
-          }}
-          onGoCalculator={onGoCalculator}
-          onGoHome={onGoHome}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+              <p className="text-sm font-medium text-ink">Loading interactive 3D showroom...</p>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className="min-h-[40px] rounded-full border border-line bg-surface px-5 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+              >
+                Switch to Catalog Grid
+              </button>
+            </div>
+          }
+        >
+          <ShowroomExperience
+            products={products}
+            settings={settings}
+            currency={currency}
+            theme={theme}
+            category={category}
+            viewMode={viewMode}
+            onChangeCategory={(cat) => {
+              setCategory(cat);
+              setPage(1);
+            }}
+            onChangeViewMode={setViewMode}
+            onChangeCurrency={onChangeCurrency}
+            onOpenProduct={onOpenProduct}
+            onAddToBag={(product, qty = 1, variantId, variantLabel) => {
+              if (onAddToBag) {
+                onAddToBag(product, qty, variantId, variantLabel);
+              } else {
+                onQuickAdd(product);
+              }
+            }}
+            onGoCalculator={onGoCalculator}
+            onGoHome={onGoHome}
+          />
+        </Suspense>
       </main>
     );
   }

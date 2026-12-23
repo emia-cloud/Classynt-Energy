@@ -4,7 +4,7 @@ import type {
   ProcurementStatus,
   ProductCategory,
 } from '../types';
-import { isSafeMediaUrl } from './format';
+import { isSafeMediaUrl, safeUuid } from './format';
 
 export const IMPORT_RULES_STORAGE_KEY = 'classynt_import_rules_v1';
 export const IMPORT_QUEUE_STORAGE_KEY = 'classynt_import_queue_v1';
@@ -348,7 +348,7 @@ export function normalizeRawImport(input: Record<string, unknown>): AlibabaRawIm
     : [];
 
   return {
-    id: `imp-${crypto.randomUUID().slice(0, 8)}`,
+    id: `imp-${safeUuid().slice(0, 8)}`,
     sourceUrl: sourceUrl && isSafeMediaUrl(sourceUrl) ? sourceUrl : '',
     supplierName: String(input.supplierName ?? input.supplier ?? '').trim() || undefined,
     rawTitle,

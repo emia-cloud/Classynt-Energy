@@ -14,6 +14,7 @@ import {
   formatMoney,
   formatRawCurrency,
   getStatusTextColor,
+  safeUuid,
 } from '../lib/format';
 import {
   fetchCustomerOrders,
@@ -114,7 +115,7 @@ export function AccountView({
     e.preventDefault();
     if (!customer || !addrStreet.trim()) return;
     const newAddr: SavedAddress = {
-      id: `addr-${crypto.randomUUID().slice(0, 6)}`,
+      id: `addr-${safeUuid().slice(0, 6)}`,
       label: addrLabel.trim() || 'Home',
       recipientName: customer.fullName,
       phone: addrPhone.trim() || customer.phone,

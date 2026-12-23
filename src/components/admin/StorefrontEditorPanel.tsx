@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Plus, Trash2, Upload } from 'lucide-react';
 import type { HeroSlide, InfoPageSlug, ProductCategory, StoreSettings } from '../../types';
-import { CATEGORY_OPTIONS, isSafeMediaUrl } from '../../lib/format';
+import { CATEGORY_OPTIONS, isSafeMediaUrl, safeUuid } from '../../lib/format';
 import { saveStoreSettings, uploadProductImage } from '../../lib/dataService';
 
 const EDITABLE_PAGES: Array<{ slug: InfoPageSlug; label: string }> = [
@@ -87,7 +87,7 @@ export function StorefrontEditorPanel({
       heroSlides: [
         ...prev.heroSlides,
         {
-          id: `slide-${crypto.randomUUID().slice(0, 6)}`,
+          id: `slide-${safeUuid().slice(0, 6)}`,
           eyebrow: prev.brandName,
           headline: 'New seasonal solar offer.',
           subtitle: 'Quiet off-grid essentials delivered across Nigeria & Ghana.',

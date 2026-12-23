@@ -12,6 +12,7 @@ import {
   isSafeExternalUrl,
   isSafeMediaUrl,
   isSafeModel3dUrl,
+  safeUuid,
   slugify,
 } from '../../lib/format';
 import {
@@ -545,7 +546,7 @@ export function ProductEditorDrawer({
                     setVariants((prev) => [
                       ...prev,
                       {
-                        id: `var-${crypto.randomUUID().slice(0, 6)}`,
+                        id: `var-${safeUuid().slice(0, 6)}`,
                         label: '',
                         skuSuffix: '',
                         priceDeltaNgn: 0,

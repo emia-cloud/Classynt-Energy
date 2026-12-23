@@ -17,7 +17,7 @@ import type {
   ProductSpec,
   ProductSupplierInfo,
 } from '../../types';
-import { CATEGORY_OPTIONS, formatRawCurrency, isSafeExternalUrl, isSafeMediaUrl, slugify } from '../../lib/format';
+import { CATEGORY_OPTIONS, formatRawCurrency, isSafeExternalUrl, isSafeMediaUrl, safeUuid, slugify } from '../../lib/format';
 import { saveProduct, saveProductSupplier } from '../../lib/dataService';
 import {
   DEFAULT_IMPORT_RULES,
@@ -109,7 +109,7 @@ function buildDraftFromRaw(raw: AlibabaRawImport, rules: ImportRules): DraftStat
     supplierNotes: '',
     specs: raw.specs.length > 0 ? raw.specs : [{ label: 'Warranty', value: '12 months' }],
     variants: raw.variants.slice(0, 12).map((v, idx) => ({
-      id: `var-${idx + 1}-${crypto.randomUUID().slice(0, 4)}`,
+      id: `var-${idx + 1}-${safeUuid().slice(0, 4)}`,
       label: v.label,
       skuSuffix: `V${idx + 1}`,
       priceDeltaNgn: 0,
@@ -210,7 +210,7 @@ export function AlibabaImporterPanel({
 
   const handleCreateQuickDraft = () => {
     const sample: AlibabaRawImport = {
-      id: `imp-${crypto.randomUUID().slice(0, 8)}`,
+      id: `imp-${safeUuid().slice(0, 8)}`,
       sourceUrl: '',
       rawTitle: 'New Solar Product',
       images: [],

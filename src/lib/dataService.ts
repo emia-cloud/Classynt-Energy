@@ -34,7 +34,7 @@ import type {
   StoreSettings,
   TrackedOrderSummary,
 } from '../types';
-import { convertFromNgn, slugify } from './format';
+import { convertFromNgn, safeUuid, slugify } from './format';
 import { friendlyNetworkError } from './media';
 import { isSupabaseConfigured, supabase } from './supabase';
 
@@ -84,7 +84,7 @@ export function mapProductRow(row: Record<string, unknown>): Product {
     : [];
   const rawVariants = Array.isArray(row.variants)
     ? (row.variants as Array<Record<string, unknown>>).map((v) => ({
-        id: String(v.id ?? crypto.randomUUID()),
+        id: String(v.id ?? safeUuid()),
         label: String(v.label ?? 'Standard'),
         skuSuffix: String(v.skuSuffix ?? v.sku_suffix ?? ''),
         priceDeltaNgn: Number(v.priceDeltaNgn ?? v.price_delta_ngn ?? 0),
@@ -488,7 +488,7 @@ export async function saveProduct(
 
   const created: Product = {
     ...productInput,
-    id: `prod-${crypto.randomUUID().slice(0, 8)}`,
+    id: `prod-${safeUuid().slice(0, 8)}`,
     slug: cleanSlug,
     sku: productInput.sku.trim().toUpperCase(),
     imageUrl: mainImg,
@@ -563,7 +563,7 @@ export async function uploadProductImage(file: File): Promise<string> {
     });
   }
 
-  const filePath = `catalog/${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${format.ext}`;
+  const filePath = `catalog/${Date.now()}-${safeUuid().slice(0, 6)}.${format.ext}`;
 
   const { error } = await supabase.storage
     .from('product-images')
@@ -601,7 +601,7 @@ export async function uploadProductModel3d(file: File): Promise<string> {
 
   const ext = isGlb ? 'glb' : 'gltf';
   const contentType = isGlb ? 'model/gltf-binary' : 'model/gltf+json';
-  const filePath = `models-3d/${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
+  const filePath = `models-3d/${Date.now()}-${safeUuid().slice(0, 6)}.${ext}`;
 
   const { error } = await supabase.storage
     .from('product-images')
@@ -848,7 +848,7 @@ export async function saveShippingZoneRate(
   }
 
   const list = readLocal<ShippingZoneRate[]>(STORAGE_KEYS.zones, INITIAL_ZONE_RATES);
-  const created: ShippingZoneRate = { ...zone, id: zone.id ?? `zone-${crypto.randomUUID().slice(0, 6)}` };
+  const created: ShippingZoneRate = { ...zone, id: zone.id ?? `zone-${safeUuid().slice(0, 6)}` };
   const next = zone.id ? list.map((z) => (z.id === zone.id ? created : z)) : [created, ...list];
   writeLocal(STORAGE_KEYS.zones, next);
   return created;
@@ -1086,11 +1086,11 @@ export async function submitCheckout(
   const totalNgn = discountedSubtotal + shippingFeeNgn + taxNgn;
   const totalCharged = convertFromNgn(totalNgn, input.currency, settings.ngnToGhsRate);
   const now = new Date().toISOString();
-  const orderRef = `CE-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+  const orderRef = `CE-${safeUuid().slice(0, 6).toUpperCase()}`;
 
   const isTransfer = input.paymentMethod === 'bank_transfer';
   const createdOrder: Order = {
-    id: `ord-${crypto.randomUUID().slice(0, 8)}`,
+    id: `ord-${safeUuid().slice(0, 8)}`,
     orderRef,
     customerId: input.customerId ?? null,
     customerName: input.customerName.trim(),
@@ -1414,7 +1414,7 @@ export async function manageStaffMember(payload:
     const next: StaffProfile[] = [
       ...team,
       {
-        id: `preview-${crypto.randomUUID().slice(0, 6)}`,
+        id: `preview-${safeUuid().slice(0, 6)}`,
         email: cleanEmail,
         fullName: payload.fullName.trim() || cleanEmail,
         role: payload.role,
@@ -1522,7 +1522,7 @@ export async function createManualOrder(input: {
   }
 
   const order: Order = {
-    id: `ord-${crypto.randomUUID().slice(0, 8)}`,
+    id: `ord-${safeUuid().slice(0, 8)}`,
     orderRef,
     customerName: input.customerName.trim(),
     customerEmail: input.customerEmail.trim().toLowerCase(),

@@ -233,7 +233,8 @@ export class ShowroomEngine {
     this.keyLight = new THREE.DirectionalLight(0xfff5e4, 1.55);
     this.keyLight.position.set(6, 12, 7);
     this.keyLight.castShadow = !this.isSoftwareGl;
-    this.keyLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = this.container.clientWidth < 768 ? 1024 : 2048;
+    this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 32;
     this.keyLight.shadow.camera.left = -11;

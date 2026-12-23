@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from 'react';
 import type {
   AppRoute,
   CartItem,
@@ -55,16 +55,37 @@ import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { CookieBanner } from './components/CookieBanner';
 import { CompareBarAndModal } from './components/CompareModal';
 import { HomeView } from './views/HomeView';
-import { ShopView } from './views/ShopView';
-import { SolarCalculatorView } from './views/SolarCalculatorView';
-import { ProductDetailView } from './views/ProductDetailView';
-import { CheckoutView } from './views/CheckoutView';
-import { OrderConfirmationView } from './views/OrderConfirmationView';
-import { TrackOrderView } from './views/TrackOrderView';
-import { AccountView } from './views/AccountView';
-import { GuidesView } from './views/GuidesView';
-import { InfoPagesView } from './views/InfoPagesView';
-import { AdminDashboardView } from './views/AdminDashboardView';
+
+const ShopView = lazy(() =>
+  import('./views/ShopView').then((m) => ({ default: m.ShopView })),
+);
+const SolarCalculatorView = lazy(() =>
+  import('./views/SolarCalculatorView').then((m) => ({ default: m.SolarCalculatorView })),
+);
+const ProductDetailView = lazy(() =>
+  import('./views/ProductDetailView').then((m) => ({ default: m.ProductDetailView })),
+);
+const CheckoutView = lazy(() =>
+  import('./views/CheckoutView').then((m) => ({ default: m.CheckoutView })),
+);
+const OrderConfirmationView = lazy(() =>
+  import('./views/OrderConfirmationView').then((m) => ({ default: m.OrderConfirmationView })),
+);
+const TrackOrderView = lazy(() =>
+  import('./views/TrackOrderView').then((m) => ({ default: m.TrackOrderView })),
+);
+const AccountView = lazy(() =>
+  import('./views/AccountView').then((m) => ({ default: m.AccountView })),
+);
+const GuidesView = lazy(() =>
+  import('./views/GuidesView').then((m) => ({ default: m.GuidesView })),
+);
+const InfoPagesView = lazy(() =>
+  import('./views/InfoPagesView').then((m) => ({ default: m.InfoPagesView })),
+);
+const AdminDashboardView = lazy(() =>
+  import('./views/AdminDashboardView').then((m) => ({ default: m.AdminDashboardView })),
+);
 
 const CART_STORAGE_KEY = 'classynt_energy_cart_v1';
 const CURRENCY_STORAGE_KEY = 'classynt_energy_currency_v1';
@@ -201,10 +222,16 @@ export default function App() {
     }
   }, [cookieConsent, settings.cookieBannerEnabled, settings.ga4MeasurementId, settings.metaPixelId]);
 
-  // Load initial storefront data + customer session
+  // Load initial storefront data + customer session (never hang longer than 4.5s on slow mobile networks)
   useEffect(() => {
+    let active = true;
+    const timeoutId = window.setTimeout(() => {
+      if (active) setLoading(false);
+    }, 4500);
+
     fetchStorefrontData()
       .then((data) => {
+        if (!active) return;
         setProducts(data.products);
         setCountries(data.countries);
         setZones(data.zones);
@@ -214,21 +241,29 @@ export default function App() {
         setReviews(data.reviews);
       })
       .catch(() => {
-        showToast('Could not refresh live catalog; showing cached items.');
+        if (active) showToast('Could not refresh live catalog; showing cached items.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        window.clearTimeout(timeoutId);
+        if (active) setLoading(false);
+      });
 
     getActiveCustomerSession()
       .then(async (session) => {
-        if (session) {
+        if (session && active) {
           setCustomer(session);
           const merged = await syncCustomerWishlist(session.id);
-          setWishlistIds(merged);
+          if (active) setWishlistIds(merged);
         }
       })
       .catch(() => {
         // ignore anonymous session errors
       });
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeoutId);
+    };
   }, [showToast]);
 
   // Browser back/forward navigation
@@ -466,26 +501,34 @@ export default function App() {
   if (route.view === 'admin') {
     return (
       <>
-        <AdminDashboardView
-          products={products}
-          countries={countries}
-          zones={zones}
-          settings={settings}
-          guides={guides}
-          faqs={faqs}
-          reviews={reviews}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onProductsChange={setProducts}
-          onCountriesChange={setCountries}
-          onZonesChange={setZones}
-          onSettingsChange={setSettings}
-          onGuidesChange={setGuides}
-          onFaqsChange={setFaqs}
-          onReviewsChange={setReviews}
-          onExitToStore={() => navigate({ view: 'home' }, '/')}
-          onToast={showToast}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-muted">
+              Loading staff portal...
+            </div>
+          }
+        >
+          <AdminDashboardView
+            products={products}
+            countries={countries}
+            zones={zones}
+            settings={settings}
+            guides={guides}
+            faqs={faqs}
+            reviews={reviews}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onProductsChange={setProducts}
+            onCountriesChange={setCountries}
+            onZonesChange={setZones}
+            onSettingsChange={setSettings}
+            onGuidesChange={setGuides}
+            onFaqsChange={setFaqs}
+            onReviewsChange={setReviews}
+            onExitToStore={() => navigate({ view: 'home' }, '/')}
+            onToast={showToast}
+          />
+        </Suspense>
         {toast && (
           <div
             role="status"
@@ -556,162 +599,172 @@ export default function App() {
             onGoShop={(cat) => handleSelectCategory(cat ?? 'all')}
             onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
           />
-        ) : route.view === 'shop' ? (
-          <ShopView
-            products={products}
-            reviews={reviews}
-            settings={settings}
-            currency={currency}
-            theme={theme}
-            initialCategory={route.category ?? selectedCategory}
-            wishlistIds={wishlistIds}
-            compareIds={compareIds}
-            recentlyViewedIds={recentlyViewedIds}
-            onChangeCurrency={setCurrency}
-            onToggleWishlist={handleToggleWishlist}
-            onToggleCompare={handleToggleCompare}
-            onOpenProduct={openProduct}
-            onQuickAdd={(product) => handleAddToBag(product, 1)}
-            onAddToBag={handleAddToBag}
-            onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
-            onGoHome={() => {
-              setSelectedCategory('all');
-              navigate({ view: 'home' }, '/');
-            }}
-          />
-        ) : route.view === 'calculator' ? (
-          <SolarCalculatorView
-            products={products}
-            currency={currency}
-            settings={settings}
-            onBack={() => navigate({ view: 'shop', category: 'all' }, '/shop')}
-            onOpenProduct={openProduct}
-            onQuickAdd={(product) => handleAddToBag(product, 1)}
-          />
-        ) : route.view === 'product' ? (
-          activeProduct ? (
-            <ProductDetailView
-              product={activeProduct}
-              relatedProducts={products.filter((p) => p.active && p.id !== activeProduct.id)}
-              reviews={reviews.filter((r) => r.productId === activeProduct.id)}
-              countries={countries}
-              currency={currency}
-              settings={settings}
-              wishlisted={wishlistIds.includes(activeProduct.id)}
-              onToggleWishlist={handleToggleWishlist}
-              onReviewAdded={(review) => {
-                setReviews((prev) => [review, ...prev]);
-                showToast('Thanks for sharing your review.');
-              }}
-              onBack={() => navigate({ view: 'home' }, '/')}
-              onAddToBag={(prod, qty, variantId, variantLabel) => {
-                handleAddToBag(prod, qty, variantId, variantLabel);
-                setBagOpen(true);
-              }}
-              onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
-            />
-          ) : (
-            <main className="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6">
-              <h1 className="font-display text-2xl font-semibold text-ink">Product not found</h1>
-              <p className="mt-2 text-sm text-muted">
-                This item may have been archived or moved.
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate({ view: 'home' }, '/')}
-                className="mt-6 min-h-[44px] rounded-full bg-ink px-6 text-sm font-medium text-canvas cursor-pointer"
-              >
-                Back to catalog
-              </button>
-            </main>
-          )
-        ) : route.view === 'checkout' ? (
-          <CheckoutView
-            items={cart}
-            products={products}
-            countries={countries}
-            zones={zones}
-            settings={settings}
-            customer={customer}
-            currency={currency}
-            onChangeCurrency={setCurrency}
-            onCustomerChange={(profile) => setCustomer(profile)}
-            onGoAccount={() => navigate({ view: 'account' }, '/account')}
-            onBack={() => navigate({ view: 'home' }, '/')}
-            onOrderComplete={(payload) => {
-              setLastConfirmation({
-                order: payload.order,
-                bankTransfer: payload.bankTransfer,
-                amount: payload.amount,
-                currency: payload.currency,
-                createdAccountEmail: payload.createdAccountEmail,
-              });
-              setCart([]);
-              trackPurchase(
-                payload.orderRef,
-                payload.amount ?? payload.order?.totalCharged ?? 0,
-                payload.currency ?? payload.order?.currencyPaid ?? currency,
-              );
-              navigate(
-                { view: 'confirmation', orderRef: payload.orderRef, simulated: payload.simulated },
-                '/',
-              );
-            }}
-          />
-        ) : route.view === 'confirmation' ? (
-          <OrderConfirmationView
-            orderRef={route.orderRef}
-            order={lastConfirmation.order}
-            simulated={route.simulated}
-            bankTransfer={lastConfirmation.bankTransfer}
-            amount={lastConfirmation.amount}
-            currency={lastConfirmation.currency}
-            createdAccountEmail={lastConfirmation.createdAccountEmail}
-            settings={settings}
-            onContinueShopping={() => navigate({ view: 'home' }, '/')}
-            onTrackOrder={() => navigate({ view: 'track' }, '/track')}
-          />
-        ) : route.view === 'account' ? (
-          <AccountView
-            customer={customer}
-            products={products}
-            wishlistIds={wishlistIds}
-            currency={currency}
-            settings={settings}
-            onCustomerChange={(profile) => {
-              setCustomer(profile);
-              if (profile) {
-                void syncCustomerWishlist(profile.id).then(setWishlistIds);
-              }
-            }}
-            onToggleWishlist={handleToggleWishlist}
-            onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
-            onQuickAdd={(product) => handleAddToBag(product, 1)}
-            onBack={() => navigate({ view: 'home' }, '/')}
-          />
-        ) : route.view === 'guides' ? (
-          <GuidesView
-            guides={guides}
-            activeSlug={route.slug}
-            settings={settings}
-            onOpenGuide={(slug) => navigate({ view: 'guides', slug }, slug ? `/guides/${slug}` : '/guides')}
-            onShopNow={() => handleSelectCategory('all')}
-          />
-        ) : route.view === 'info' ? (
-          <InfoPagesView
-            page={route.page}
-            settings={settings}
-            faqs={faqs}
-            onNavigateInfo={(page) => navigate({ view: 'info', page }, `/${page}`)}
-            onGoHome={() => navigate({ view: 'home' }, '/')}
-            onGoTrack={() => navigate({ view: 'track' }, '/track')}
-            onToast={showToast}
-          />
         ) : (
-          <TrackOrderView
-            settings={settings}
-            onBack={() => navigate({ view: 'home' }, '/')}
-          />
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-6xl px-4 py-24 text-center text-sm text-muted sm:px-6 lg:px-8">
+                Loading {settings.brandName}...
+              </div>
+            }
+          >
+            {route.view === 'shop' ? (
+              <ShopView
+                products={products}
+                reviews={reviews}
+                settings={settings}
+                currency={currency}
+                theme={theme}
+                initialCategory={route.category ?? selectedCategory}
+                wishlistIds={wishlistIds}
+                compareIds={compareIds}
+                recentlyViewedIds={recentlyViewedIds}
+                onChangeCurrency={setCurrency}
+                onToggleWishlist={handleToggleWishlist}
+                onToggleCompare={handleToggleCompare}
+                onOpenProduct={openProduct}
+                onQuickAdd={(product) => handleAddToBag(product, 1)}
+                onAddToBag={handleAddToBag}
+                onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
+                onGoHome={() => {
+                  setSelectedCategory('all');
+                  navigate({ view: 'home' }, '/');
+                }}
+              />
+            ) : route.view === 'calculator' ? (
+              <SolarCalculatorView
+                products={products}
+                currency={currency}
+                settings={settings}
+                onBack={() => navigate({ view: 'shop', category: 'all' }, '/shop')}
+                onOpenProduct={openProduct}
+                onQuickAdd={(product) => handleAddToBag(product, 1)}
+              />
+            ) : route.view === 'product' ? (
+              activeProduct ? (
+                <ProductDetailView
+                  product={activeProduct}
+                  relatedProducts={products.filter((p) => p.active && p.id !== activeProduct.id)}
+                  reviews={reviews.filter((r) => r.productId === activeProduct.id)}
+                  countries={countries}
+                  currency={currency}
+                  settings={settings}
+                  wishlisted={wishlistIds.includes(activeProduct.id)}
+                  onToggleWishlist={handleToggleWishlist}
+                  onReviewAdded={(review) => {
+                    setReviews((prev) => [review, ...prev]);
+                    showToast('Thanks for sharing your review.');
+                  }}
+                  onBack={() => navigate({ view: 'home' }, '/')}
+                  onAddToBag={(prod, qty, variantId, variantLabel) => {
+                    handleAddToBag(prod, qty, variantId, variantLabel);
+                    setBagOpen(true);
+                  }}
+                  onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
+                />
+              ) : (
+                <main className="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6">
+                  <h1 className="font-display text-2xl font-semibold text-ink">Product not found</h1>
+                  <p className="mt-2 text-sm text-muted">
+                    This item may have been archived or moved.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate({ view: 'home' }, '/')}
+                    className="mt-6 min-h-[44px] rounded-full bg-ink px-6 text-sm font-medium text-canvas cursor-pointer"
+                  >
+                    Back to catalog
+                  </button>
+                </main>
+              )
+            ) : route.view === 'checkout' ? (
+              <CheckoutView
+                items={cart}
+                products={products}
+                countries={countries}
+                zones={zones}
+                settings={settings}
+                customer={customer}
+                currency={currency}
+                onChangeCurrency={setCurrency}
+                onCustomerChange={(profile) => setCustomer(profile)}
+                onGoAccount={() => navigate({ view: 'account' }, '/account')}
+                onBack={() => navigate({ view: 'home' }, '/')}
+                onOrderComplete={(payload) => {
+                  setLastConfirmation({
+                    order: payload.order,
+                    bankTransfer: payload.bankTransfer,
+                    amount: payload.amount,
+                    currency: payload.currency,
+                    createdAccountEmail: payload.createdAccountEmail,
+                  });
+                  setCart([]);
+                  trackPurchase(
+                    payload.orderRef,
+                    payload.amount ?? payload.order?.totalCharged ?? 0,
+                    payload.currency ?? payload.order?.currencyPaid ?? currency,
+                  );
+                  navigate(
+                    { view: 'confirmation', orderRef: payload.orderRef, simulated: payload.simulated },
+                    '/',
+                  );
+                }}
+              />
+            ) : route.view === 'confirmation' ? (
+              <OrderConfirmationView
+                orderRef={route.orderRef}
+                order={lastConfirmation.order}
+                simulated={route.simulated}
+                bankTransfer={lastConfirmation.bankTransfer}
+                amount={lastConfirmation.amount}
+                currency={lastConfirmation.currency}
+                createdAccountEmail={lastConfirmation.createdAccountEmail}
+                settings={settings}
+                onContinueShopping={() => navigate({ view: 'home' }, '/')}
+                onTrackOrder={() => navigate({ view: 'track' }, '/track')}
+              />
+            ) : route.view === 'account' ? (
+              <AccountView
+                customer={customer}
+                products={products}
+                wishlistIds={wishlistIds}
+                currency={currency}
+                settings={settings}
+                onCustomerChange={(profile) => {
+                  setCustomer(profile);
+                  if (profile) {
+                    void syncCustomerWishlist(profile.id).then(setWishlistIds);
+                  }
+                }}
+                onToggleWishlist={handleToggleWishlist}
+                onOpenProduct={(slug) => navigate({ view: 'product', slug }, `/product/${slug}`)}
+                onQuickAdd={(product) => handleAddToBag(product, 1)}
+                onBack={() => navigate({ view: 'home' }, '/')}
+              />
+            ) : route.view === 'guides' ? (
+              <GuidesView
+                guides={guides}
+                activeSlug={route.slug}
+                settings={settings}
+                onOpenGuide={(slug) => navigate({ view: 'guides', slug }, slug ? `/guides/${slug}` : '/guides')}
+                onShopNow={() => handleSelectCategory('all')}
+              />
+            ) : route.view === 'info' ? (
+              <InfoPagesView
+                page={route.page}
+                settings={settings}
+                faqs={faqs}
+                onNavigateInfo={(page) => navigate({ view: 'info', page }, `/${page}`)}
+                onGoHome={() => navigate({ view: 'home' }, '/')}
+                onGoTrack={() => navigate({ view: 'track' }, '/track')}
+                onToast={showToast}
+              />
+            ) : (
+              <TrackOrderView
+                settings={settings}
+                onBack={() => navigate({ view: 'home' }, '/')}
+              />
+            )}
+          </Suspense>
         )}
       </div>
 

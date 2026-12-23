@@ -20,7 +20,7 @@ import {
   isValidLocalPhone,
   normalizePhoneWithDialCode,
 } from '../data/regions';
-import { formatMoney, isSafeExternalUrl } from '../lib/format';
+import { formatMoney, isSafeExternalUrl, safeUuid } from '../lib/format';
 import { friendlyNetworkError } from '../lib/media';
 import {
   resolveShippingFeeNgn,
@@ -275,7 +275,7 @@ export function CheckoutView({
       if (!skipAccountCreation && createAccount && !customer) {
         try {
           const initialAddress: SavedAddress = {
-            id: `addr-${crypto.randomUUID().slice(0, 6)}`,
+            id: `addr-${safeUuid().slice(0, 6)}`,
             label: isGhana ? 'Ghana Home' : 'Nigeria Home',
             recipientName: deliverToSomeoneElse && recipientName.trim() ? recipientName.trim() : customerName.trim(),
             phone: normalizedPhone,

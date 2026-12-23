@@ -21,7 +21,7 @@ import type {
   SupportClaim,
 } from '../types';
 import { STORAGE_KEYS, mapOrderRow, readLocal, writeLocal } from './dataService';
-import { slugify } from './format';
+import { safeUuid, slugify } from './format';
 import { friendlyNetworkError } from './media';
 import { isSupabaseConfigured, supabase } from './supabase';
 
@@ -73,7 +73,7 @@ export async function signInCustomer(email: string, password: string): Promise<C
   const profile: CustomerProfile = existing && existing.email === cleanEmail
     ? existing
     : {
-        id: `cust-${crypto.randomUUID().slice(0, 8)}`,
+        id: `cust-${safeUuid().slice(0, 8)}`,
         email: cleanEmail,
         fullName: cleanEmail.split('@')[0],
         phone: '',
@@ -130,7 +130,7 @@ export async function signUpCustomer(input: {
   }
 
   const profile: CustomerProfile = {
-    id: `cust-${crypto.randomUUID().slice(0, 8)}`,
+    id: `cust-${safeUuid().slice(0, 8)}`,
     email: cleanEmail,
     fullName: input.fullName.trim() || cleanEmail.split('@')[0],
     phone: input.phone?.trim() ?? '',
@@ -295,7 +295,7 @@ export async function savePromo(
   const list = readLocal<PromoCode[]>(STORAGE_KEYS.promos, INITIAL_PROMOS);
   const created: PromoCode = {
     ...input,
-    id: input.id ?? `promo-${crypto.randomUUID().slice(0, 6)}`,
+    id: input.id ?? `promo-${safeUuid().slice(0, 6)}`,
     code: cleanCode,
     usesCount: list.find((p) => p.id === input.id)?.usesCount ?? 0,
     createdAt: new Date().toISOString(),
@@ -361,7 +361,7 @@ export async function submitReview(input: {
 
   const list = readLocal<ProductReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS);
   const created: ProductReview = {
-    id: `rev-${crypto.randomUUID().slice(0, 6)}`,
+    id: `rev-${safeUuid().slice(0, 6)}`,
     productId: input.productId,
     authorName: input.authorName.trim(),
     authorEmail: input.authorEmail.trim().toLowerCase(),
@@ -441,7 +441,7 @@ export async function saveSolarGuide(
   const list = readLocal<SolarGuide[]>(STORAGE_KEYS.guides, INITIAL_GUIDES);
   const created: SolarGuide = {
     ...input,
-    id: input.id ?? `guide-${crypto.randomUUID().slice(0, 6)}`,
+    id: input.id ?? `guide-${safeUuid().slice(0, 6)}`,
     slug: cleanSlug,
     createdAt: list.find((g) => g.id === input.id)?.createdAt ?? new Date().toISOString(),
   };
@@ -491,7 +491,7 @@ export async function saveFaq(input: Omit<FaqItem, 'id'> & { id?: string }): Pro
     };
   }
   const list = readLocal<FaqItem[]>(STORAGE_KEYS.faqs, INITIAL_FAQS);
-  const created: FaqItem = { ...input, id: input.id ?? `faq-${crypto.randomUUID().slice(0, 6)}` };
+  const created: FaqItem = { ...input, id: input.id ?? `faq-${safeUuid().slice(0, 6)}` };
   writeLocal(
     STORAGE_KEYS.faqs,
     input.id ? list.map((f) => (f.id === input.id ? created : f)) : [...list, created],
@@ -551,7 +551,7 @@ export async function submitBulkQuote(
   const list = readLocal<BulkQuote[]>(STORAGE_KEYS.quotes, INITIAL_QUOTES);
   const created: BulkQuote = {
     ...input,
-    id: `qt-${crypto.randomUUID().slice(0, 6)}`,
+    id: `qt-${safeUuid().slice(0, 6)}`,
     status: 'new',
     staffNotes: null,
     createdAt: new Date().toISOString(),
@@ -631,7 +631,7 @@ export async function submitSupportClaim(
   const list = readLocal<SupportClaim[]>(STORAGE_KEYS.claims, INITIAL_CLAIMS);
   const created: SupportClaim = {
     ...input,
-    id: `clm-${crypto.randomUUID().slice(0, 6)}`,
+    id: `clm-${safeUuid().slice(0, 6)}`,
     orderRef: input.orderRef.trim().toUpperCase(),
     status: 'open',
     staffNotes: null,
@@ -693,7 +693,7 @@ export async function subscribeNewsletter(email: string, source = 'footer'): Pro
   if (list.some((s) => s.email === cleanEmail)) return;
   writeLocal(STORAGE_KEYS.newsletter, [
     {
-      id: `nl-${crypto.randomUUID().slice(0, 6)}`,
+      id: `nl-${safeUuid().slice(0, 6)}`,
       email: cleanEmail,
       source,
       subscribed: true,
@@ -744,7 +744,7 @@ export async function logStaffAction(
     const list = readLocal<AuditLogEntry[]>(STORAGE_KEYS.audit, []);
     writeLocal(STORAGE_KEYS.audit, [
       {
-        id: `log-${crypto.randomUUID().slice(0, 6)}`,
+        id: `log-${safeUuid().slice(0, 6)}`,
         actorEmail,
         action,
         entityType,
