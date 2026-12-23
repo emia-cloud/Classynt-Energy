@@ -598,21 +598,24 @@ export async function uploadProductModel3d(file: File): Promise<string> {
     return readAsDataUrl();
   }
 
-  const ext = isGlb ? 'glb' : 'gltf';
-  const contentType = isGlb ? 'model/gltf-binary' : 'model/gltf+json';
-  const filePath = `models-3d/${Date.now()}-${safeUuid().slice(0, 6)}.${ext}`;
+  try {
+    const ext = isGlb ? 'glb' : 'gltf';
+    const contentType = isGlb ? 'model/gltf-binary' : 'model/gltf+json';
+    const filePath = `models-3d/${Date.now()}-${safeUuid().slice(0, 6)}.${ext}`;
 
-  const { error } = await supabase.storage
-    .from('product-images')
-    .upload(filePath, file, { upsert: false, contentType });
+    const { error } = await supabase.storage
+      .from('product-images')
+      .upload(filePath, file, { upsert: false, contentType });
 
-  if (error) {
-    // Graceful fallback to data URL if Supabase storage bucket permissions/policies are missing
+    if (error) {
+      return readAsDataUrl();
+    }
+
+    const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
+    return data.publicUrl;
+  } catch {
     return readAsDataUrl();
   }
-
-  const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
-  return data.publicUrl;
 }
 
 const SUPPLIERS_STORAGE_KEY = 'classynt_product_suppliers_v1';

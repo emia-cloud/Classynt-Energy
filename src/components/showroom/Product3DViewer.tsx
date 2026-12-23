@@ -161,8 +161,8 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
     const isSoftwareGl = detectSoftwareWebgl();
 
     try {
-      const width = Math.max(container.clientWidth, 280);
-      const height = Math.max(container.clientHeight, 320);
+      const width = Math.max(container.clientWidth || container.offsetWidth || 300, 280);
+      const height = Math.max(container.clientHeight || container.offsetHeight || 380, 320);
 
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
