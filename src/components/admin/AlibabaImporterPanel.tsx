@@ -25,10 +25,11 @@ import {
   buildBookmarkletHref,
   buildExtensionZipBlob,
   calculateLandedCostAndPrice,
+  computeVolumetricWeightKg,
   generateSku,
   guessCategory,
   loadImportRules,
-  parsePastedImportJson,
+  parsePastedImport,
   saveImportQueue,
   saveImportRules,
 } from '../../lib/alibabaImporter';
@@ -70,7 +71,7 @@ interface DraftState {
 function buildDraftFromRaw(raw: AlibabaRawImport, rules: ImportRules): DraftState {
   const category = guessCategory(raw.rawTitle, rules.defaultCategory);
   const title = applyRenameRules(raw.rawTitle, rules);
-  const costUsd = raw.priceUsd ?? 0;
+  const costUsd = raw.priceUsd ?? raw.priceTiers?.[0]?.priceUsd ?? 0;
   const weightKg = raw.weightKg ?? 1;
   const breakdown = calculateLandedCostAndPrice(
     { costUsd, weightKg, chinaShippingUsdOverride: rules.chinaDomesticShippingUsd },
@@ -78,6 +79,29 @@ function buildDraftFromRaw(raw: AlibabaRawImport, rules: ImportRules): DraftStat
   );
   const cleanGallery = raw.images.filter(Boolean);
   const cleanDescImgs = raw.descriptionImages.filter(Boolean);
+
+  const volumetricKg = computeVolumetricWeightKg(raw.packageSize);
+  const noteParts: string[] = [];
+  if (raw.modelNumber) noteParts.push(`Model: ${raw.modelNumber}`);
+  if (raw.soldCount) noteParts.push(`Sold: ${raw.soldCount}`);
+  if (raw.priceTiers && raw.priceTiers.length > 0) {
+    noteParts.push(
+      `Tiers: ${raw.priceTiers.map((t) => `$${t.priceUsd} (${t.qtyLabel})`).join(' / ')}`,
+    );
+  }
+  if (raw.packageSize) {
+    noteParts.push(
+      `Pkg: ${raw.packageSize}${volumetricKg ? ` (Vol. ~${volumetricKg} kg)` : ''}`,
+    );
+  }
+
+  const baseSpecs =
+    raw.specs.length > 0
+      ? [...raw.specs]
+      : [{ label: 'Warranty', value: raw.warranty || '12 months' }];
+  if (raw.warranty && !baseSpecs.some((s) => /^warranty$/i.test(s.label))) {
+    baseSpecs.push({ label: 'Warranty', value: raw.warranty });
+  }
 
   return {
     title,
@@ -89,7 +113,7 @@ function buildDraftFromRaw(raw: AlibabaRawImport, rules: ImportRules): DraftStat
             .join(' · ')
         : 'Reliable solar-powered essential built for daily performance.',
     category,
-    sku: generateSku(category, rules, raw.supplierSku),
+    sku: generateSku(category, rules, raw.supplierSku || raw.modelNumber),
     stockQuantity: rules.defaultStockQuantity,
     costUsd,
     weightKg,
@@ -106,9 +130,9 @@ function buildDraftFromRaw(raw: AlibabaRawImport, rules: ImportRules): DraftStat
     supplierUrl: raw.sourceUrl,
     supplierName: raw.supplierName ?? '',
     supplierSku: raw.supplierSku ?? '',
-    supplierNotes: '',
-    specs: raw.specs.length > 0 ? raw.specs : [{ label: 'Warranty', value: '12 months' }],
-    variants: raw.variants.slice(0, 12).map((v, idx) => ({
+    supplierNotes: noteParts.join(' | '),
+    specs: baseSpecs,
+    variants: raw.variants.slice(0, 24).map((v, idx) => ({
       id: `var-${idx + 1}-${safeUuid().slice(0, 4)}`,
       label: v.label,
       skuSuffix: `V${idx + 1}`,
@@ -193,9 +217,9 @@ export function AlibabaImporterPanel({
 
   const handleParsePaste = () => {
     if (!pasteText.trim()) return;
-    const parsed = parsePastedImportJson(pasteText);
+    const parsed = parsePastedImport(pasteText);
     if (!parsed) {
-      onToast('Could not parse JSON. Copy using the Chrome Extension or Bookmarklet.');
+      onToast('Could not read product details. Paste Extension JSON or copied Alibaba page text.');
       return;
     }
     const nextQueue = [parsed, ...queue];
@@ -205,7 +229,14 @@ export function AlibabaImporterPanel({
     setDraft(buildDraftFromRaw(parsed, rules));
     setPasteText('');
     setShowPasteBox(false);
-    onToast(`Added "${parsed.rawTitle.slice(0, 40)}" to Import Queue.`);
+    const meta = [
+      `${parsed.specs.length} specs`,
+      parsed.priceTiers?.length ? `${parsed.priceTiers.length} tiers` : null,
+      parsed.weightKg ? `${parsed.weightKg} kg` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    onToast(`Added "${parsed.rawTitle.slice(0, 36)}" (${meta}).`);
   };
 
   const handleCreateQuickDraft = () => {
@@ -378,7 +409,7 @@ export function AlibabaImporterPanel({
               onClick={() => setShowPasteBox((v) => !v)}
               className="min-h-[38px] rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink hover:border-ink cursor-pointer"
             >
-              {showPasteBox ? 'Hide JSON Paste' : 'Paste Product JSON'}
+              {showPasteBox ? 'Hide Paste Box' : 'Paste JSON / Page Text'}
             </button>
             <button
               type="button"
@@ -400,11 +431,12 @@ export function AlibabaImporterPanel({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-sm font-semibold text-ink">
-                    Paste JSON from Extension / Bookmarklet
+                    Paste Extension JSON or Copied Alibaba Page Text
                   </h2>
                   <p className="text-xs text-muted">
-                    Use the Chrome Extension or Bookmarklet on any Alibaba product page to send
-                    products here automatically, or paste copied JSON below.
+                    Use the Chrome Extension v1.1 for photos + specs automatically, or paste raw
+                    text copied straight from an Alibaba product page to pull tiers, attributes,
+                    packaging size &amp; gross weight.
                   </p>
                 </div>
                 <button
@@ -419,7 +451,7 @@ export function AlibabaImporterPanel({
                 rows={4}
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
-                placeholder='{"rawTitle": "...", "sourceUrl": "https://www.alibaba.com/product-detail/...", "priceUsd": 18.5, "images": [...], "descriptionImages": [...]}'
+                placeholder='Paste Extension JSON ({"rawTitle": ...}) OR copy & paste text straight from an Alibaba product page...'
                 className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 font-mono text-xs text-ink"
               />
               <button
@@ -488,8 +520,8 @@ export function AlibabaImporterPanel({
                           {applyRenameRules(item.rawTitle, rules)}
                         </p>
                         <p className="mt-0.5 font-mono text-[10px] text-muted">
-                          {item.priceUsd ? `$${item.priceUsd}` : 'No price'} · {item.images.length}g /{' '}
-                          {item.descriptionImages.length}d imgs
+                          {item.priceUsd ? `$${item.priceUsd}` : 'No price'} · {item.specs.length} specs ·{' '}
+                          {item.images.length}g/{item.descriptionImages.length}d imgs
                         </p>
                       </div>
                       <button
@@ -600,15 +632,96 @@ export function AlibabaImporterPanel({
                   {/* China -> Nigeria Landed Cost & Pricing */}
                   {liveBreakdown && (
                     <section className="rounded-2xl border border-line bg-surface p-5 space-y-4">
-                      <div>
-                        <h3 className="font-display text-sm font-semibold text-ink">
-                          China → Nigeria Landed Cost &amp; Profit Calculator
-                        </h3>
-                        <p className="text-xs text-muted">
-                          Works out supplier cost + China warehouse shipping + freight to Nigeria +
-                          customs buffer + your markup. Rate: ₦{rules.usdToNgnRate.toLocaleString()}/$.
-                        </p>
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-display text-sm font-semibold text-ink">
+                            China → Nigeria Landed Cost &amp; Profit Calculator
+                          </h3>
+                          <p className="text-xs text-muted">
+                            Works out supplier cost + China warehouse shipping + freight to Nigeria +
+                            customs buffer + your markup. Rate: ₦{rules.usdToNgnRate.toLocaleString()}/$.
+                          </p>
+                        </div>
+                        {(() => {
+                          const volKg = computeVolumetricWeightKg(selectedRaw.packageSize);
+                          if (!volKg || volKg <= draft.weightKg) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const b = calculateLandedCostAndPrice(
+                                  {
+                                    costUsd: draft.costUsd,
+                                    weightKg: volKg,
+                                    chinaShippingUsdOverride: draft.chinaShippingUsd,
+                                    flatLogisticsNgnOverride:
+                                      draft.flatLogisticsNgn > 0 ? draft.flatLogisticsNgn : undefined,
+                                  },
+                                  rules,
+                                );
+                                setDraft({
+                                  ...draft,
+                                  weightKg: volKg,
+                                  priceNgn: b.suggestedPriceNgn,
+                                  compareAtPriceNgn: b.compareAtPriceNgn
+                                    ? String(b.compareAtPriceNgn)
+                                    : '',
+                                });
+                                onToast(`Applied volumetric weight (${volKg} kg) from package size.`);
+                              }}
+                              className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-accent/50 bg-accent/10 px-3 text-[11px] font-medium text-accent hover:bg-accent/20 cursor-pointer"
+                            >
+                              Use vol. weight {volKg} kg
+                            </button>
+                          );
+                        })()}
                       </div>
+
+                      {selectedRaw.priceTiers && selectedRaw.priceTiers.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-well px-3 py-2">
+                          <span className="text-[11px] font-medium text-muted">
+                            Supplier tiers (click to use):
+                          </span>
+                          {selectedRaw.priceTiers.map((tier, idx) => {
+                            const active = Math.abs(draft.costUsd - tier.priceUsd) < 0.001;
+                            return (
+                              <button
+                                key={`${tier.priceUsd}-${idx}`}
+                                type="button"
+                                onClick={() => {
+                                  const b = calculateLandedCostAndPrice(
+                                    {
+                                      costUsd: tier.priceUsd,
+                                      weightKg: draft.weightKg,
+                                      chinaShippingUsdOverride: draft.chinaShippingUsd,
+                                      flatLogisticsNgnOverride:
+                                        draft.flatLogisticsNgn > 0
+                                          ? draft.flatLogisticsNgn
+                                          : undefined,
+                                    },
+                                    rules,
+                                  );
+                                  setDraft({
+                                    ...draft,
+                                    costUsd: tier.priceUsd,
+                                    priceNgn: b.suggestedPriceNgn,
+                                    compareAtPriceNgn: b.compareAtPriceNgn
+                                      ? String(b.compareAtPriceNgn)
+                                      : '',
+                                  });
+                                }}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-mono transition cursor-pointer ${
+                                  active
+                                    ? 'border-ink bg-ink text-canvas'
+                                    : 'border-line bg-surface text-ink hover:border-ink'
+                                }`}
+                              >
+                                ${tier.priceUsd} · {tier.qtyLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div>
@@ -826,6 +939,54 @@ export function AlibabaImporterPanel({
                       )}
                     </div>
 
+                    {(selectedRaw.modelNumber ||
+                      selectedRaw.soldCount ||
+                      selectedRaw.packageSize ||
+                      selectedRaw.warranty) && (
+                      <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-well p-3.5 text-xs sm:grid-cols-4">
+                        {selectedRaw.modelNumber && (
+                          <div>
+                            <span className="block text-[10px] uppercase tracking-wider text-muted">
+                              Model #
+                            </span>
+                            <span className="font-mono font-medium text-ink">
+                              {selectedRaw.modelNumber}
+                            </span>
+                          </div>
+                        )}
+                        {selectedRaw.soldCount && (
+                          <div>
+                            <span className="block text-[10px] uppercase tracking-wider text-muted">
+                              Sold
+                            </span>
+                            <span className="font-medium text-ink">{selectedRaw.soldCount}</span>
+                          </div>
+                        )}
+                        {selectedRaw.packageSize && (
+                          <div>
+                            <span className="block text-[10px] uppercase tracking-wider text-muted">
+                              Package Size
+                            </span>
+                            <span className="font-mono font-medium text-ink">
+                              {selectedRaw.packageSize}
+                              {(() => {
+                                const v = computeVolumetricWeightKg(selectedRaw.packageSize);
+                                return v ? ` (vol. ~${v} kg)` : '';
+                              })()}
+                            </span>
+                          </div>
+                        )}
+                        {selectedRaw.warranty && (
+                          <div>
+                            <span className="block text-[10px] uppercase tracking-wider text-muted">
+                              Warranty
+                            </span>
+                            <span className="font-medium text-ink">{selectedRaw.warranty}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-ink-secondary">
@@ -1037,6 +1198,198 @@ export function AlibabaImporterPanel({
                         Add
                       </button>
                     </div>
+                  </section>
+
+                  {/* Editable Product Specifications */}
+                  <section className="rounded-2xl border border-line bg-surface p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-sm font-semibold text-ink">
+                          Specifications ({draft.specs.length})
+                        </h3>
+                        <p className="text-xs text-muted">
+                          Shown in the product&apos;s technical specs table. Remove internal
+                          packaging rows if you prefer not to show them to shoppers.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            specs: [...draft.specs, { label: '', value: '' }],
+                          })
+                        }
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-line px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Add spec</span>
+                      </button>
+                    </div>
+                    {draft.specs.length === 0 ? (
+                      <p className="text-xs text-muted">No specifications captured yet.</p>
+                    ) : (
+                      <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                        {draft.specs.map((spec, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={spec.label}
+                              placeholder="Label"
+                              onChange={(e) => {
+                                const next = draft.specs.map((s, i) =>
+                                  i === idx ? { ...s, label: e.target.value } : s,
+                                );
+                                setDraft({ ...draft, specs: next });
+                              }}
+                              className="min-h-[36px] w-2/5 rounded-lg border border-line bg-canvas px-2.5 text-xs font-medium text-ink"
+                            />
+                            <input
+                              type="text"
+                              value={spec.value}
+                              placeholder="Value"
+                              onChange={(e) => {
+                                const next = draft.specs.map((s, i) =>
+                                  i === idx ? { ...s, value: e.target.value } : s,
+                                );
+                                setDraft({ ...draft, specs: next });
+                              }}
+                              className="min-h-[36px] flex-1 rounded-lg border border-line bg-canvas px-2.5 text-xs text-ink"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Remove spec"
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  specs: draft.specs.filter((_, i) => i !== idx),
+                                })
+                              }
+                              className="p-1.5 text-muted hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Editable Variants */}
+                  <section className="rounded-2xl border border-line bg-surface p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-sm font-semibold text-ink">
+                          Variants ({draft.variants.length})
+                        </h3>
+                        <p className="text-xs text-muted">
+                          Color, plug type, voltage, or size options captured from Alibaba.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            variants: [
+                              ...draft.variants,
+                              {
+                                id: `var-${draft.variants.length + 1}-${safeUuid().slice(0, 4)}`,
+                                label: '',
+                                skuSuffix: `V${draft.variants.length + 1}`,
+                                priceDeltaNgn: 0,
+                                stockQuantity: rules.defaultStockQuantity,
+                              },
+                            ],
+                          })
+                        }
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-line px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Add variant</span>
+                      </button>
+                    </div>
+                    {draft.variants.length === 0 ? (
+                      <p className="text-xs text-muted">No variants captured for this product.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {draft.variants.map((variant, idx) => (
+                          <div
+                            key={variant.id}
+                            className="grid grid-cols-12 items-center gap-2"
+                          >
+                            <input
+                              type="text"
+                              value={variant.label}
+                              placeholder="Option (e.g. Color: White)"
+                              onChange={(e) => {
+                                const next = draft.variants.map((v, i) =>
+                                  i === idx ? { ...v, label: e.target.value } : v,
+                                );
+                                setDraft({ ...draft, variants: next });
+                              }}
+                              className="col-span-5 min-h-[36px] rounded-lg border border-line bg-canvas px-2.5 text-xs text-ink"
+                            />
+                            <input
+                              type="text"
+                              value={variant.skuSuffix}
+                              placeholder="SKU+"
+                              onChange={(e) => {
+                                const next = draft.variants.map((v, i) =>
+                                  i === idx ? { ...v, skuSuffix: e.target.value } : v,
+                                );
+                                setDraft({ ...draft, variants: next });
+                              }}
+                              className="col-span-2 min-h-[36px] rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                            />
+                            <input
+                              type="number"
+                              value={variant.priceDeltaNgn}
+                              placeholder="±₦"
+                              title="Price adjustment (NGN)"
+                              onChange={(e) => {
+                                const next = draft.variants.map((v, i) =>
+                                  i === idx
+                                    ? { ...v, priceDeltaNgn: Number(e.target.value) || 0 }
+                                    : v,
+                                );
+                                setDraft({ ...draft, variants: next });
+                              }}
+                              className="col-span-2 min-h-[36px] rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              value={variant.stockQuantity}
+                              placeholder="Qty"
+                              title="Stock quantity"
+                              onChange={(e) => {
+                                const next = draft.variants.map((v, i) =>
+                                  i === idx
+                                    ? { ...v, stockQuantity: Number(e.target.value) || 0 }
+                                    : v,
+                                );
+                                setDraft({ ...draft, variants: next });
+                              }}
+                              className="col-span-2 min-h-[36px] rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Remove variant"
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  variants: draft.variants.filter((_, i) => i !== idx),
+                                })
+                              }
+                              className="col-span-1 flex justify-center p-1.5 text-muted hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </section>
 
                   {/* Save / Publish Bar */}
@@ -1372,12 +1725,13 @@ export function AlibabaImporterPanel({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-line bg-surface p-6 space-y-4">
             <h2 className="font-display text-base font-semibold text-ink">
-              Option 1: Chrome / Edge Extension (Recommended)
+              Option 1: Chrome / Edge Extension v1.1 (Recommended)
             </h2>
             <p className="text-xs text-muted leading-relaxed">
-              Pre-configured for <strong>{portalOrigin}/admin</strong>. Works right beside your
-              Alibaba tab — grabs title, price, SKU, gallery photos, description images, specs,
-              weight, supplier store name, and exact supplier product URL in one click.
+              Pre-configured for <strong>{portalOrigin}/admin</strong>. Captures only ecommerce
+              essentials: title, price, model #, up to 50 deduplicated specs &amp; attributes,
+              warranty, package size &amp; gross weight, variants, gallery &amp; description
+              images, and supplier link in one click.
             </p>
             <button
               type="button"
@@ -1385,7 +1739,7 @@ export function AlibabaImporterPanel({
               className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-ink px-5 text-xs font-medium text-canvas hover:opacity-90 cursor-pointer"
             >
               <Download className="h-4 w-4" />
-              <span>Download Extension (.zip)</span>
+              <span>Download Extension v1.1 (.zip)</span>
             </button>
             <ol className="list-decimal space-y-1.5 pl-5 text-xs text-ink-secondary leading-relaxed">
               <li>Unzip <strong>classynt-alibaba-extension.zip</strong> on your computer.</li>

@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8" />
   <style>
-    body { width: 290px; margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; background: #f8f9f8; color: #121417; }
+    body { width: 300px; margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; background: #f8f9f8; color: #121417; }
     h1 { font-size: 15px; margin: 0 0 4px; }
     p { font-size: 12px; color: #5c6268; margin: 0 0 12px; line-height: 1.45; }
     button { width: 100%; border: 0; border-radius: 999px; padding: 10px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
     #send { background: #121417; color: #f8f9f8; }
     #copy { background: #ffffff; color: #121417; border: 1px solid #d5d8d4; margin-top: 8px; }
-    #status { margin-top: 10px; font-size: 11px; color: #b87314; min-height: 14px; }
+    #status { margin-top: 10px; font-size: 11px; color: #b87314; min-height: 14px; line-height: 1.4; }
     label { display: block; font-size: 11px; color: #5c6268; margin-bottom: 4px; }
     input { width: 100%; box-sizing: border-box; border: 1px solid #d5d8d4; border-radius: 8px; padding: 7px 9px; font-size: 11px; margin-bottom: 10px; }
   </style>
 </head>
 <body>
-  <h1>Classynt Alibaba Importer</h1>
-  <p>Open any Alibaba product page, scroll down to load description images, then click below.</p>
+  <h1>Classynt Alibaba Importer v1.1</h1>
+  <p>Open any Alibaba product page, scroll down to expand Attributes &amp; Packaging, then click below.</p>
   <label for="portal">Staff Portal URL</label>
   <input id="portal" type="url" value="https://energy.classynt.com/admin" />
   <button id="send">Send to Staff Portal Drafts</button>
-  <button id="copy">Copy Product JSON</button>
+  <button id="copy">Copy Full Product JSON</button>
   <div id="status"></div>
   <script src="popup.js"></script>
 </body>

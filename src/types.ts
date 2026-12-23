@@ -42,14 +42,24 @@ export interface ProductSupplierInfo {
   updatedAt: string;
 }
 
+export interface AlibabaPriceTier {
+  priceUsd: number;
+  qtyLabel: string;
+}
+
 export interface AlibabaRawImport {
   id: string;
   sourceUrl: string;
   supplierName?: string;
   rawTitle: string;
   priceUsd?: number;
+  priceTiers?: AlibabaPriceTier[];
+  soldCount?: string;
   supplierSku?: string;
+  modelNumber?: string;
   weightKg?: number;
+  packageSize?: string;
+  warranty?: string;
   images: string[];
   descriptionImages: string[];
   descriptionText: string;
