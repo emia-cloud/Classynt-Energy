@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { isSafeModel3dUrl } from '../format';
 import type { ExplodableLayer, HardwareAssembly } from './hardwareBuilders';
 import type { FinishPreset } from './variantFinish';
@@ -8,13 +9,32 @@ import type { FinishPreset } from './variantFinish';
 THREE.Cache.enabled = true;
 
 let sharedLoader: GLTFLoader | null = null;
+let sharedDraco: DRACOLoader | null = null;
 
-function getGltfLoader(): GLTFLoader {
+async function getGltfLoader(): Promise<GLTFLoader> {
   if (!sharedLoader) {
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
     sharedLoader = new GLTFLoader();
-    sharedLoader.setDRACOLoader(draco);
+    try {
+      sharedDraco = new DRACOLoader();
+      sharedDraco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+      sharedLoader.setDRACOLoader(sharedDraco);
+    } catch {
+      // Proceed without Draco if unavailable
+    }
+    try {
+      if (MeshoptDecoder && MeshoptDecoder.supported !== false) {
+        await MeshoptDecoder.ready;
+        sharedLoader.setMeshoptDecoder(MeshoptDecoder);
+      }
+    } catch {
+      // Proceed without Meshopt if WebAssembly is blocked
+    }
+  } else if (MeshoptDecoder && MeshoptDecoder.supported !== false) {
+    try {
+      await MeshoptDecoder.ready;
+    } catch {
+      // ignore
+    }
   }
   return sharedLoader;
 }
@@ -22,10 +42,10 @@ function getGltfLoader(): GLTFLoader {
 export async function loadCustomGlbAssembly(url: string): Promise<HardwareAssembly> {
   const trimmed = url.trim();
   if (!isSafeModel3dUrl(trimmed)) {
-    throw new Error('Unsafe 3D model URL.');
+    throw new Error('Invalid 3D model URL. Use an https:// .glb link or upload a .glb file.');
   }
 
-  const loader = getGltfLoader();
+  const loader = await getGltfLoader();
   const gltf = await loader.loadAsync(trimmed);
   const model = gltf.scene;
 
@@ -129,9 +149,12 @@ export async function loadCustomGlbAssembly(url: string): Promise<HardwareAssemb
       }
     },
     applyFinish: (finish: FinishPreset) => {
+      // Preserve authentic scanned colors when a custom GLB has baked textures;
+      // only apply subtle tint when materials are untextured.
+      if (primaryMaterials.length === 0) return;
       const tint = new THREE.Color(finish.primaryHex);
       primaryMaterials.forEach(({ mat, originalColor }) => {
-        mat.color.copy(originalColor).lerp(tint, 0.55);
+        mat.color.copy(originalColor).lerp(tint, 0.35);
         mat.roughness = finish.roughness;
       });
     },

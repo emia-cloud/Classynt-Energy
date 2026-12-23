@@ -76,6 +76,7 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
   const [modelStatus, setModelStatus] = useState<'procedural' | 'loading_glb' | 'custom_glb'>(
     product.model3dUrl?.trim() ? 'loading_glb' : 'procedural',
   );
+  const [customModelError, setCustomModelError] = useState<string | null>(null);
   const [webglError, setWebglError] = useState(false);
 
   const finishes = useMemo(() => getProductFinishes(product), [product]);
@@ -95,6 +96,7 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
     setDemoActive(false);
     setExplodeValue(0);
     setModelStatus(product.model3dUrl?.trim() ? 'loading_glb' : 'procedural');
+    setCustomModelError(null);
   }, [product.id, product.model3dUrl]);
 
   // Live state refs consumed by WebGL engine without rebuilding canvas
@@ -136,10 +138,11 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
     if (!container) return;
 
     let disposed = false;
-    let renderer: THREE.WebGLRenderer;
+    let renderer: THREE.WebGLRenderer | null = null;
     let scene: THREE.Scene;
     let camera: THREE.PerspectiveCamera;
-    let controls: OrbitControls;
+    let controls: OrbitControls | null = null;
+    let sharedRes: ReturnType<typeof createSharedHardwareResources> | null = null;
     let assembly: HardwareAssembly | null = null;
     let envTex: THREE.Texture | null = null;
     let contactShadowTex: THREE.CanvasTexture | null = null;
@@ -147,6 +150,12 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
     let plinthGeo: THREE.CylinderGeometry | null = null;
     let shadowGeo: THREE.PlaneGeometry | null = null;
     let shadowMat: THREE.MeshBasicMaterial | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    let themeObserver: MutationObserver | null = null;
+    let onContextLost: ((e: Event) => void) | null = null;
+    let onContextRestored: (() => void) | null = null;
+    let handleControlStart: (() => void) | null = null;
+    let handleControlChange: (() => void) | null = null;
     let frameId = 0;
     let renderBusy = false;
     let renderDirty = false;
@@ -158,20 +167,51 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
     const desiredTarget = new THREE.Vector3(0, 0.34, 0);
     const clock = new THREE.Clock();
 
+    const cleanup = () => {
+      disposed = true;
+      controllerRef.current = null;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      resizeObserver?.disconnect();
+      themeObserver?.disconnect();
+      if (controls) {
+        if (handleControlStart) controls.removeEventListener('start', handleControlStart);
+        if (handleControlChange) controls.removeEventListener('change', handleControlChange);
+        controls.dispose();
+      }
+      if (renderer) {
+        if (onContextLost) renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+        if (onContextRestored) renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+      }
+      assembly?.dispose();
+      sharedRes?.dispose();
+      envTex?.dispose();
+      contactShadowTex?.dispose();
+      plinthGeo?.dispose();
+      plinthMat?.dispose();
+      shadowGeo?.dispose();
+      shadowMat?.dispose();
+      renderer?.dispose();
+      if (renderer && renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+
     const isSoftwareGl = detectSoftwareWebgl();
+    const width = Math.max(container.clientWidth || container.offsetWidth || window.innerWidth || 300, 280);
+    const height = Math.max(container.clientHeight || container.offsetHeight || 380, 320);
+    const isMobileGpu = Math.min(window.innerWidth || width, width) < 768;
 
     try {
-      const width = Math.max(container.clientWidth || container.offsetWidth || 300, 280);
-      const height = Math.max(container.clientHeight || container.offsetHeight || 380, 320);
-
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: !isSoftwareGl && !isMobileGpu,
+        powerPreference: isMobileGpu ? 'default' : 'high-performance',
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      const maxDpr = isMobileGpu ? 1.5 : 2;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, maxDpr));
       renderer.setSize(width, height);
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -180,129 +220,230 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
       renderer.domElement.style.height = '100%';
       renderer.domElement.style.touchAction = 'none';
       container.appendChild(renderer.domElement);
-    } catch {
-      setWebglError(true);
-      return;
-    }
 
-    scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(42, container.clientWidth / Math.max(container.clientHeight, 1), 0.08, 40);
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(42, width / Math.max(height, 1), 0.08, 40);
 
-    controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.08;
-    controls.enablePan = false;
-    controls.maxPolarAngle = Math.PI * 0.49;
-    controls.minPolarAngle = 0.12;
-    controls.minDistance = 0.6;
-    controls.maxDistance = 4.2;
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.08;
+      controls.enablePan = false;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.minPolarAngle = 0.12;
+      controls.minDistance = 0.6;
+      controls.maxDistance = 4.2;
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    pmrem.dispose();
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      pmrem.dispose();
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.3);
-    keyLight.position.set(2.4, 3.8, 2.8);
-    keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 12;
-    keyLight.shadow.camera.left = -1.5;
-    keyLight.shadow.camera.right = 1.5;
-    keyLight.shadow.camera.top = 1.5;
-    keyLight.shadow.camera.bottom = -1.5;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
-    scene.add(keyLight);
+      const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.3);
+      keyLight.position.set(2.4, 3.8, 2.8);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.set(isMobileGpu ? 512 : 1024, isMobileGpu ? 512 : 1024);
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 12;
+      keyLight.shadow.camera.left = -1.5;
+      keyLight.shadow.camera.right = 1.5;
+      keyLight.shadow.camera.top = 1.5;
+      keyLight.shadow.camera.bottom = -1.5;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.02;
+      scene.add(keyLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x262930, 0.88);
-    scene.add(hemiLight);
+      const hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x262930, 0.88);
+      scene.add(hemiLight);
 
-    const rimLight = new THREE.DirectionalLight(0xbfd8ff, 0.95);
-    rimLight.position.set(-2.5, 2.1, -2.6);
-    scene.add(rimLight);
+      const rimLight = new THREE.DirectionalLight(0xbfd8ff, 0.95);
+      rimLight.position.set(-2.5, 2.1, -2.6);
+      scene.add(rimLight);
 
-    // Pedestal stage
-    plinthGeo = new THREE.CylinderGeometry(0.68, 0.72, 0.06, 48);
-    plinthMat = new THREE.MeshStandardMaterial({
-      color: 0xe6e7e3,
-      roughness: 0.72,
-      metalness: 0.06,
-    });
-    const plinth = new THREE.Mesh(plinthGeo, plinthMat);
-    plinth.position.y = -0.03;
-    plinth.receiveShadow = true;
-    scene.add(plinth);
+      // Pedestal stage
+      plinthGeo = new THREE.CylinderGeometry(0.68, 0.72, 0.06, 48);
+      plinthMat = new THREE.MeshStandardMaterial({
+        color: 0xe6e7e3,
+        roughness: 0.72,
+        metalness: 0.06,
+      });
+      const plinth = new THREE.Mesh(plinthGeo, plinthMat);
+      plinth.position.y = -0.03;
+      plinth.receiveShadow = true;
+      scene.add(plinth);
 
-    contactShadowTex = createContactShadowTexture();
-    shadowGeo = new THREE.PlaneGeometry(1.15, 1.15);
-    shadowMat = new THREE.MeshBasicMaterial({
-      map: contactShadowTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.42,
-    });
-    const contactPlane = new THREE.Mesh(shadowGeo, shadowMat);
-    contactPlane.rotation.x = -Math.PI / 2;
-    contactPlane.position.y = 0.002;
-    scene.add(contactPlane);
+      contactShadowTex = createContactShadowTexture();
+      shadowGeo = new THREE.PlaneGeometry(1.15, 1.15);
+      shadowMat = new THREE.MeshBasicMaterial({
+        map: contactShadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.42,
+      });
+      const contactPlane = new THREE.Mesh(shadowGeo, shadowMat);
+      contactPlane.rotation.x = -Math.PI / 2;
+      contactPlane.position.y = 0.002;
+      scene.add(contactPlane);
 
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const sharedRes = createSharedHardwareResources(maxAniso, isSoftwareGl);
-    const holder = new THREE.Group();
-    scene.add(holder);
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      sharedRes = createSharedHardwareResources(maxAniso, isSoftwareGl);
+      const holder = new THREE.Group();
+      scene.add(holder);
 
-    const applyThemeColors = () => {
-      const dark = document.documentElement.classList.contains('dark');
-      const bgColor = dark ? 0x15181c : 0xf2f3f0;
-      scene.background = new THREE.Color(bgColor);
-      scene.fog = new THREE.Fog(bgColor, 5.5, 14);
-      if (plinthMat) {
-        plinthMat.color.setHex(dark ? 0x20242a : 0xe4e6e1);
+      const applyThemeColors = () => {
+        const dark = document.documentElement.classList.contains('dark');
+        const bgColor = dark ? 0x15181c : 0xf2f3f0;
+        scene.background = new THREE.Color(bgColor);
+        scene.fog = new THREE.Fog(bgColor, 5.5, 14);
+        if (plinthMat) {
+          plinthMat.color.setHex(dark ? 0x20242a : 0xe4e6e1);
+        }
+        if (shadowMat) {
+          shadowMat.opacity = dark ? 0.56 : 0.36;
+        }
+        hemiLight.groundColor.setHex(dark ? 0x14171c : 0xd0d4dc);
+        hemiLight.intensity = dark ? 0.85 : 1.05;
+      };
+      applyThemeColors();
+
+      const frameBounds = (boundsSize: THREE.Vector3) => {
+        const maxSpan = Math.max(boundsSize.x, boundsSize.y, boundsSize.z, 0.55);
+        centerY = Math.max(0.22, boundsSize.y * 0.48);
+        fitDistance = Math.max(1.25, maxSpan * 1.95);
+        desiredTarget.set(0, centerY, 0);
+        desiredCamPos.copy(getPresetPosition('hero', centerY, fitDistance));
+        controls!.target.copy(desiredTarget);
+        camera.position.copy(desiredCamPos);
+        controls!.update();
+      };
+
+      const mountAssembly = (next: HardwareAssembly) => {
+        if (assembly) {
+          holder.remove(assembly.root);
+          assembly.dispose();
+        }
+        assembly = next;
+        holder.add(next.root);
+        if (stateRef.current.finish) {
+          next.applyFinish(stateRef.current.finish);
+        }
+        next.setExplode(currentExplode);
+        frameBounds(next.boundsSize);
+      };
+
+      const initialAsm = buildHardwareAssemblyForCategory(product.category, product, sharedRes);
+      mountAssembly(initialAsm);
+      if (!isSoftwareGl) {
+        try {
+          renderer.compile(scene, camera);
+        } catch {
+          // Compile lazily on first frame if mobile driver rejects pre-warm
+        }
       }
-      if (shadowMat) {
-        shadowMat.opacity = dark ? 0.56 : 0.36;
+
+      setWebglError(false);
+
+      const afterDraw = (cb: () => void) => {
+        const gl = renderer?.getContext() as WebGL2RenderingContext | null;
+        if (!gl || typeof gl.fenceSync !== 'function') {
+          frameId = window.setTimeout(cb, 80);
+          return;
+        }
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (disposed) return;
+          const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (state === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      };
+
+      const stepFrame = () => {
+        if (disposed || !renderer || !controls) return;
+        renderDirty = false;
+        const delta = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+        const dark = document.documentElement.classList.contains('dark');
+
+        let keepAnimating = stateRef.current.demoActive;
+
+        if (Math.abs(currentExplode - stateRef.current.targetExplode) > 0.002) {
+          currentExplode = THREE.MathUtils.damp(
+            currentExplode,
+            stateRef.current.targetExplode,
+            8,
+            delta,
+          );
+          assembly?.setExplode(currentExplode);
+          keepAnimating = true;
+        } else if (currentExplode !== stateRef.current.targetExplode) {
+          currentExplode = stateRef.current.targetExplode;
+          assembly?.setExplode(currentExplode);
+        }
+
+        if (cameraGliding) {
+          const lambda = 7.5;
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredCamPos.x, lambda, delta);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredCamPos.y, lambda, delta);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredCamPos.z, lambda, delta);
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, desiredTarget.x, lambda, delta);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, desiredTarget.y, lambda, delta);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, desiredTarget.z, lambda, delta);
+          if (
+            camera.position.distanceTo(desiredCamPos) < 0.015 &&
+            controls.target.distanceTo(desiredTarget) < 0.01
+          ) {
+            cameraGliding = false;
+          } else {
+            keepAnimating = true;
+          }
+        }
+
+        assembly?.updateDemo(elapsed, delta, stateRef.current.demoActive, dark);
+
+        const dampingChanged = controls.update();
+        if (dampingChanged && controls.enableDamping) {
+          const dist = _camDir.subVectors(camera.position, desiredCamPos).lengthSq();
+          if (cameraGliding || dist > 0.0001) {
+            // OrbitControls update returns true during active damping
+          }
+        }
+
+        renderer.render(scene, camera);
+
+        const finishTick = () => {
+          renderBusy = false;
+          if (disposed) return;
+          if (keepAnimating || renderDirty) {
+            requestDraw();
+          }
+        };
+
+        if (isSoftwareGl) {
+          afterDraw(finishTick);
+        } else {
+          finishTick();
+        }
+      };
+
+      function requestDraw() {
+        if (disposed) return;
+        if (renderBusy) {
+          renderDirty = true;
+          return;
+        }
+        renderBusy = true;
+        frameId = requestAnimationFrame(stepFrame);
       }
-      hemiLight.groundColor.setHex(dark ? 0x14171c : 0xd0d4dc);
-      hemiLight.intensity = dark ? 0.85 : 1.05;
-    };
-    applyThemeColors();
 
-    const frameBounds = (boundsSize: THREE.Vector3) => {
-      const maxSpan = Math.max(boundsSize.x, boundsSize.y, boundsSize.z, 0.55);
-      centerY = Math.max(0.22, boundsSize.y * 0.48);
-      fitDistance = Math.max(1.25, maxSpan * 1.95);
-      desiredTarget.set(0, centerY, 0);
-      desiredCamPos.copy(getPresetPosition('hero', centerY, fitDistance));
-      controls.target.copy(desiredTarget);
-      camera.position.copy(desiredCamPos);
-      controls.update();
-    };
-
-    const mountAssembly = (next: HardwareAssembly) => {
-      if (assembly) {
-        holder.remove(assembly.root);
-        assembly.dispose();
-      }
-      assembly = next;
-      holder.add(next.root);
-      if (stateRef.current.finish) {
-        next.applyFinish(stateRef.current.finish);
-      }
-      next.setExplode(currentExplode);
-      frameBounds(next.boundsSize);
-    };
-
-    const initialAsm = buildHardwareAssemblyForCategory(product.category, product, sharedRes);
-    mountAssembly(initialAsm);
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
-
-    if (product.model3dUrl?.trim()) {
-      setModelStatus('loading_glb');
-      try {
+      if (product.model3dUrl?.trim()) {
+        setModelStatus('loading_glb');
+        setCustomModelError(null);
         void loadCustomGlbAssembly(product.model3dUrl)
           .then((glbAsm) => {
             if (disposed) {
@@ -311,187 +452,87 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
             }
             mountAssembly(glbAsm);
             setModelStatus('custom_glb');
+            setCustomModelError(null);
             requestDraw();
           })
-          .catch(() => {
-            if (!disposed) setModelStatus('procedural');
+          .catch((err) => {
+            if (!disposed) {
+              setModelStatus('procedural');
+              const msg = err instanceof Error ? err.message : 'Unable to decode custom 3D model.';
+              setCustomModelError(msg.slice(0, 140));
+            }
           });
-      } catch {
-        if (!disposed) setModelStatus('procedural');
-      }
-    } else {
-      setModelStatus('procedural');
-    }
-
-    const afterDraw = (cb: () => void) => {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (!gl || typeof gl.fenceSync !== 'function') {
-        frameId = window.setTimeout(cb, 80);
-        return;
-      }
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) return;
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
-    };
-
-    const stepFrame = () => {
-      if (disposed) return;
-      renderDirty = false;
-      const delta = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
-      const dark = document.documentElement.classList.contains('dark');
-
-      let keepAnimating = stateRef.current.demoActive;
-
-      if (Math.abs(currentExplode - stateRef.current.targetExplode) > 0.002) {
-        currentExplode = THREE.MathUtils.damp(
-          currentExplode,
-          stateRef.current.targetExplode,
-          8,
-          delta,
-        );
-        assembly?.setExplode(currentExplode);
-        keepAnimating = true;
-      } else if (currentExplode !== stateRef.current.targetExplode) {
-        currentExplode = stateRef.current.targetExplode;
-        assembly?.setExplode(currentExplode);
-      }
-
-      if (cameraGliding) {
-        const lambda = 7.5;
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredCamPos.x, lambda, delta);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredCamPos.y, lambda, delta);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredCamPos.z, lambda, delta);
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, desiredTarget.x, lambda, delta);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, desiredTarget.y, lambda, delta);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, desiredTarget.z, lambda, delta);
-        if (
-          camera.position.distanceTo(desiredCamPos) < 0.015 &&
-          controls.target.distanceTo(desiredTarget) < 0.01
-        ) {
-          cameraGliding = false;
-        } else {
-          keepAnimating = true;
-        }
-      }
-
-      assembly?.updateDemo(elapsed, delta, stateRef.current.demoActive, dark);
-
-      const dampingChanged = controls.update();
-      if (dampingChanged && controls.enableDamping) {
-        const dist = _camDir.subVectors(camera.position, desiredCamPos).lengthSq();
-        if (cameraGliding || dist > 0.0001) {
-          // OrbitControls update returns true during active damping
-        }
-      }
-
-      renderer.render(scene, camera);
-
-      const finishTick = () => {
-        renderBusy = false;
-        if (disposed) return;
-        if (keepAnimating || renderDirty) {
-          requestDraw();
-        }
-      };
-
-      if (isSoftwareGl) {
-        afterDraw(finishTick);
       } else {
-        finishTick();
+        setModelStatus('procedural');
+        setCustomModelError(null);
       }
-    };
 
-    function requestDraw() {
-      if (disposed) return;
-      if (renderBusy) {
-        renderDirty = true;
-        return;
-      }
-      renderBusy = true;
-      frameId = requestAnimationFrame(stepFrame);
-    }
+      controllerRef.current = {
+        triggerCamera: (preset) => {
+          desiredTarget.set(0, centerY, 0);
+          desiredCamPos.copy(getPresetPosition(preset, centerY, fitDistance));
+          cameraGliding = true;
+          requestDraw();
+        },
+        applyFinish: (finish) => {
+          if (finish && assembly) {
+            assembly.applyFinish(finish);
+            requestDraw();
+          }
+        },
+        requestDraw,
+      };
 
-    controllerRef.current = {
-      triggerCamera: (preset) => {
-        desiredTarget.set(0, centerY, 0);
-        desiredCamPos.copy(getPresetPosition(preset, centerY, fitDistance));
-        cameraGliding = true;
+      handleControlStart = () => {
+        cameraGliding = false;
+      };
+      handleControlChange = () => {
         requestDraw();
-      },
-      applyFinish: (finish) => {
-        if (finish && assembly) {
-          assembly.applyFinish(finish);
+      };
+      controls.addEventListener('start', handleControlStart);
+      controls.addEventListener('change', handleControlChange);
+
+      onContextLost = (e: Event) => {
+        e.preventDefault();
+        if (!disposed) setWebglError(true);
+      };
+      onContextRestored = () => {
+        if (!disposed) {
+          setWebglError(false);
           requestDraw();
         }
-      },
-      requestDraw,
-    };
+      };
+      renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    const handleControlStart = () => {
-      cameraGliding = false;
-    };
-    const handleControlChange = () => {
+      resizeObserver = new ResizeObserver(() => {
+        if (disposed || !renderer) return;
+        const w = Math.max(container.clientWidth || container.offsetWidth || 300, 280);
+        const h = Math.max(container.clientHeight || container.offsetHeight || 380, 320);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        requestDraw();
+      });
+      resizeObserver.observe(container);
+
+      themeObserver = new MutationObserver(() => {
+        applyThemeColors();
+        requestDraw();
+      });
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+
       requestDraw();
-    };
-    controls.addEventListener('start', handleControlStart);
-    controls.addEventListener('change', handleControlChange);
+    } catch {
+      cleanup();
+      setWebglError(true);
+      return;
+    }
 
-    const resizeObserver = new ResizeObserver(() => {
-      if (disposed) return;
-      const w = Math.max(container.clientWidth, 280);
-      const h = Math.max(container.clientHeight, 320);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      requestDraw();
-    });
-    resizeObserver.observe(container);
-
-    const themeObserver = new MutationObserver(() => {
-      applyThemeColors();
-      requestDraw();
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-
-    requestDraw();
-
-    return () => {
-      disposed = true;
-      controllerRef.current = null;
-      cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
-      resizeObserver.disconnect();
-      themeObserver.disconnect();
-      controls.removeEventListener('start', handleControlStart);
-      controls.removeEventListener('change', handleControlChange);
-      controls.dispose();
-      assembly?.dispose();
-      sharedRes.dispose();
-      envTex?.dispose();
-      contactShadowTex?.dispose();
-      plinthGeo?.dispose();
-      plinthMat?.dispose();
-      shadowGeo?.dispose();
-      shadowMat?.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
-    };
+    return cleanup;
   }, [product]);
 
   if (webglError) {
@@ -510,7 +551,7 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
       <div className="relative h-[380px] w-full sm:h-[460px]">
         <div ref={mountRef} className="h-full w-full" />
 
-        <div className="pointer-events-none absolute left-3.5 top-3.5 flex items-center gap-2">
+        <div className="pointer-events-none absolute left-3.5 top-3.5 flex max-w-[70%] flex-col items-start gap-1.5">
           <span className="rounded-full border border-line bg-surface/90 px-3 py-1 text-[11px] font-medium text-ink">
             {modelStatus === 'loading_glb'
               ? 'Loading 3D scan...'
@@ -518,6 +559,11 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
                 ? 'Exact 3D Scan · Drag to orbit'
                 : 'Interactive 3D · Drag to orbit'}
           </span>
+          {customModelError && (
+            <span className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-2.5 py-1 text-[10px] leading-snug text-[#92400E] shadow-sm dark:border-[#78350F] dark:bg-[#2B1F0A] dark:text-[#FCD34D]">
+              Showing standard model — custom 3D file failed: {customModelError}
+            </span>
+          )}
         </div>
 
         <button

@@ -102,6 +102,7 @@ export function ShowroomExperience({
   const [explodeValue, setExplodeValue] = useState(0);
   const [layerLabels, setLayerLabels] = useState<string[]>([]);
   const [customModelState, setCustomModelState] = useState<'idle' | 'loading' | 'loaded' | 'fallback'>('idle');
+  const [customModelError, setCustomModelError] = useState<string | null>(null);
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
   const [mobileInspectTab, setMobileInspectTab] = useState<'views' | 'explode' | 'finish'>('views');
   const [webglError, setWebglError] = useState(false);
@@ -158,6 +159,12 @@ export function ShowroomExperience({
         },
         onCustomModelState: (state) => {
           setCustomModelState(state);
+          if (state === 'idle' || state === 'loading' || state === 'loaded') {
+            setCustomModelError(null);
+          }
+        },
+        onCustomModelError: (msg) => {
+          setCustomModelError(msg);
         },
         onWebglLost: (lost) => {
           setWebglError(lost);
@@ -414,10 +421,15 @@ export function ShowroomExperience({
         </div>
       )}
 
-      {/* Optional Custom GLB loading badge (top-left under breadcrumb, static no pulse) */}
+      {/* Optional Custom GLB loading or fallback badge (top-left under breadcrumb) */}
       {inspectedProduct && customModelState === 'loading' && (
         <div className="pointer-events-none absolute left-4 top-16 z-10 rounded-xl border border-line bg-surface px-3 py-1.5 text-[11px] font-medium text-ink-secondary shadow-sm">
           Loading custom 3D hardware scan...
+        </div>
+      )}
+      {inspectedProduct && customModelState === 'fallback' && customModelError && (
+        <div className="pointer-events-none absolute left-4 top-16 z-10 max-w-xs rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-3 py-1.5 text-[11px] text-[#92400E] shadow-sm dark:border-[#78350F] dark:bg-[#2B1F0A] dark:text-[#FCD34D]">
+          Showing standard 3D model — custom file failed to load: {customModelError}
         </div>
       )}
 

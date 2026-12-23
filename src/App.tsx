@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 import type {
   AppRoute,
   CartItem,
@@ -56,34 +57,34 @@ import { CookieBanner } from './components/CookieBanner';
 import { CompareBarAndModal } from './components/CompareModal';
 import { HomeView } from './views/HomeView';
 
-const ShopView = lazy(() =>
+const ShopView = lazyWithRetry(() =>
   import('./views/ShopView').then((m) => ({ default: m.ShopView })),
 );
-const SolarCalculatorView = lazy(() =>
+const SolarCalculatorView = lazyWithRetry(() =>
   import('./views/SolarCalculatorView').then((m) => ({ default: m.SolarCalculatorView })),
 );
-const ProductDetailView = lazy(() =>
+const ProductDetailView = lazyWithRetry(() =>
   import('./views/ProductDetailView').then((m) => ({ default: m.ProductDetailView })),
 );
-const CheckoutView = lazy(() =>
+const CheckoutView = lazyWithRetry(() =>
   import('./views/CheckoutView').then((m) => ({ default: m.CheckoutView })),
 );
-const OrderConfirmationView = lazy(() =>
+const OrderConfirmationView = lazyWithRetry(() =>
   import('./views/OrderConfirmationView').then((m) => ({ default: m.OrderConfirmationView })),
 );
-const TrackOrderView = lazy(() =>
+const TrackOrderView = lazyWithRetry(() =>
   import('./views/TrackOrderView').then((m) => ({ default: m.TrackOrderView })),
 );
-const AccountView = lazy(() =>
+const AccountView = lazyWithRetry(() =>
   import('./views/AccountView').then((m) => ({ default: m.AccountView })),
 );
-const GuidesView = lazy(() =>
+const GuidesView = lazyWithRetry(() =>
   import('./views/GuidesView').then((m) => ({ default: m.GuidesView })),
 );
-const InfoPagesView = lazy(() =>
+const InfoPagesView = lazyWithRetry(() =>
   import('./views/InfoPagesView').then((m) => ({ default: m.InfoPagesView })),
 );
-const AdminDashboardView = lazy(() =>
+const AdminDashboardView = lazyWithRetry(() =>
   import('./views/AdminDashboardView').then((m) => ({ default: m.AdminDashboardView })),
 );
 

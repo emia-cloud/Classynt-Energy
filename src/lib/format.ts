@@ -131,7 +131,7 @@ export function isSafeModel3dUrl(url: string): boolean {
   if (!url) return false;
   const trimmed = url.trim();
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
-  if (/^data:(model\/gltf-binary|application\/octet-stream)[;,]/i.test(trimmed)) return true;
+  if (/^data:(model\/gltf-binary|model\/gltf\+json|application\/octet-stream)[;,]/i.test(trimmed)) return true;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';

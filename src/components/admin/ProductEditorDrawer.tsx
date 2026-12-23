@@ -1,5 +1,5 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Box, ExternalLink, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Suspense, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Box, Check, Copy, ExternalLink, Eye, EyeOff, Plus, Trash2, Upload, X } from 'lucide-react';
 import type {
   Product,
   ProductCategory,
@@ -22,6 +22,19 @@ import {
   uploadProductModel3d,
 } from '../../lib/dataService';
 import { ProductImage } from '../ProductImage';
+import { SectionErrorBoundary } from '../ErrorBoundary';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
+
+const Product3DViewer = lazyWithRetry(() =>
+  import('../showroom/Product3DViewer').then((m) => ({ default: m.Product3DViewer })),
+);
+
+const SUPABASE_3D_SQL_FIX = `ALTER TABLE public.products ADD COLUMN IF NOT EXISTS model_3d_url text NOT NULL DEFAULT '';
+UPDATE storage.buckets
+SET file_size_limit = 26214400,
+    allowed_mime_types = array['image/jpeg','image/png','image/webp','image/avif','model/gltf-binary','model/gltf+json','application/octet-stream']::text[]
+WHERE id = 'product-images';
+NOTIFY pgrst, 'reload schema';`;
 
 interface ProductEditorDrawerProps {
   product: Product | null;
@@ -62,6 +75,10 @@ export function ProductEditorDrawer({
   );
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [model3dUrl, setModel3dUrl] = useState(product?.model3dUrl ?? '');
+  const [model3dFileLabel, setModel3dFileLabel] = useState<string | null>(null);
+  const [model3dError, setModel3dError] = useState<string | null>(null);
+  const [previewModel3dOpen, setPreviewModel3dOpen] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
   const [uploadingModel3d, setUploadingModel3d] = useState(false);
   const [variants, setVariants] = useState<ProductVariant[]>(product?.variants ?? []);
   const [specs, setSpecs] = useState<ProductSpec[]>(
@@ -84,7 +101,9 @@ export function ProductEditorDrawer({
   const [supplierNotes, setSupplierNotes] = useState(supplierInfo?.supplierNotes ?? '');
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>, addToGallery = false) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/') && !/\.(jpe?g|jfif|png|webp|avif)$/i.test(file.name)) {
       setError('Please select a valid JPG, PNG, WebP, or AVIF image file.');
@@ -109,17 +128,33 @@ export function ProductEditorDrawer({
   };
 
   const handleModel3dFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (!file) return;
     setError(null);
+    setModel3dError(null);
     setUploadingModel3d(true);
     try {
       const url = await uploadProductModel3d(file);
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
       setModel3dUrl(url);
+      setModel3dFileLabel(`${file.name} (${sizeMb} MB)`);
+      setPreviewModel3dOpen(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '3D model upload failed.');
+      setModel3dError(err instanceof Error ? err.message : '3D model upload failed.');
     } finally {
       setUploadingModel3d(false);
+    }
+  };
+
+  const handleCopySqlFix = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPABASE_3D_SQL_FIX);
+      setCopiedSql(true);
+      window.setTimeout(() => setCopiedSql(false), 2200);
+    } catch {
+      // Clipboard blocked in some contexts
     }
   };
 
@@ -233,6 +268,31 @@ export function ProductEditorDrawer({
     }
   };
 
+  const previewProduct = useMemo<Product>(
+    () => ({
+      id: product?.id ?? 'preview-draft',
+      slug: product?.slug ?? 'preview',
+      sku: product?.sku ?? 'PREVIEW',
+      title: product?.title ?? '3D Preview',
+      shortTagline: '',
+      category,
+      description: '',
+      specs: [],
+      priceNgn: product?.priceNgn ?? 0,
+      compareAtPriceNgn: null,
+      stockQuantity: 1,
+      featured: false,
+      active: true,
+      imageUrl: product?.imageUrl ?? '',
+      galleryUrls: product?.galleryUrls ?? [],
+      variants: [],
+      model3dUrl: model3dUrl.trim(),
+      createdAt: '',
+      updatedAt: '',
+    }),
+    [product?.id, product?.slug, product?.sku, product?.title, product?.priceNgn, product?.imageUrl, product?.galleryUrls, category, model3dUrl],
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end"
@@ -259,9 +319,19 @@ export function ProductEditorDrawer({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
             {error && (
-              <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-sm text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
-                {error}
-              </p>
+              <div className="space-y-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-sm text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
+                <p className="whitespace-pre-line">{error}</p>
+                {/model_3d_url|product-images|bucket|mime/i.test(error) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySqlFix()}
+                    className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#FCA5A5] bg-surface px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                  >
+                    {copiedSql ? <Check className="h-3.5 w-3.5 text-[#15803D]" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedSql ? 'SQL Copied' : 'Copy Supabase SQL Fix'}</span>
+                  </button>
+                )}
+              </div>
             )}
 
             {/* Main Image */}
@@ -371,16 +441,14 @@ export function ProductEditorDrawer({
                   <input
                     type="file"
                     accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+                    disabled={uploadingModel3d}
                     onChange={(e) => void handleModel3dFileChange(e)}
                     className="hidden"
                   />
                 </label>
               </div>
               <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                Leave blank to use Classynt Energy&apos;s interactive category 3D solar hardware automatically, or link/upload a real 3D scan (.glb).
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                File too large? Open{' '}
+                Leave blank to use {product ? 'this category’s' : 'the category’s'} interactive 3D solar hardware automatically, or upload/link a custom .glb (supports Meshopt &amp; Draco compression from{' '}
                 <a
                   href="https://gltf.report"
                   target="_blank"
@@ -389,27 +457,106 @@ export function ProductEditorDrawer({
                 >
                   gltf.report
                 </a>
-                , drop your .glb in, and click Export to compress textures &amp; geometry down to 1–4 MB for fast mobile loading.
+                ).
               </p>
-              <div className="mt-2.5 flex gap-2">
-                <input
-                  type="text"
-                  value={model3dUrl.startsWith('data:') ? '[Uploaded .glb binary attached]' : model3dUrl}
-                  onChange={(e) => setModel3dUrl(e.target.value)}
-                  readOnly={model3dUrl.startsWith('data:')}
-                  placeholder="Optional https://.../hardware.glb URL"
-                  className="min-h-[36px] flex-1 rounded-lg border border-line bg-surface px-3 font-mono text-xs text-ink"
-                />
-                {model3dUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setModel3dUrl('')}
-                    className="min-h-[36px] rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-secondary hover:border-ink cursor-pointer"
+
+              {/* Honest attachment status badge */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                {model3dUrl.trim() ? (
+                  <span className="font-medium text-[#15803D] dark:text-[#4ADE80]">
+                    {model3dUrl.startsWith('data:')
+                      ? `Local preview binary ready${model3dFileLabel ? `: ${model3dFileLabel}` : ''}`
+                      : `Custom 3D URL attached${model3dFileLabel ? `: ${model3dFileLabel}` : ''}`}
+                  </span>
+                ) : (
+                  <span className="text-muted">Using automatic category 3D model</span>
+                )}
+                {model3dUrl.trim() && isSafeExternalUrl(model3dUrl.trim()) && (
+                  <a
+                    href={model3dUrl.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-ink-secondary hover:text-ink hover:underline"
                   >
-                    Clear
-                  </button>
+                    <span>Open file</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
                 )}
               </div>
+
+              {model3dError && (
+                <div className="mt-2.5 space-y-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[11px] leading-relaxed text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
+                  <p className="whitespace-pre-line">{model3dError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySqlFix()}
+                    className="inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[#FCA5A5] bg-surface px-2.5 text-[11px] font-medium text-ink hover:border-ink cursor-pointer"
+                  >
+                    {copiedSql ? <Check className="h-3 w-3 text-[#15803D]" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedSql ? 'SQL Copied' : 'Copy Supabase SQL Fix'}</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={model3dUrl.startsWith('data:') ? '[Local preview .glb attached]' : model3dUrl}
+                  onChange={(e) => {
+                    setModel3dUrl(e.target.value);
+                    setModel3dFileLabel(null);
+                    setModel3dError(null);
+                  }}
+                  readOnly={model3dUrl.startsWith('data:')}
+                  placeholder="Optional https://.../hardware.glb URL"
+                  className="min-h-[36px] min-w-[180px] flex-1 rounded-lg border border-line bg-surface px-3 font-mono text-xs text-ink"
+                />
+                {model3dUrl.trim() && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewModel3dOpen((prev) => !prev)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                    >
+                      {previewModel3dOpen ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      <span>{previewModel3dOpen ? 'Hide Preview' : 'Preview 3D'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModel3dUrl('');
+                        setModel3dFileLabel(null);
+                        setModel3dError(null);
+                        setPreviewModel3dOpen(false);
+                      }}
+                      className="min-h-[36px] rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-secondary hover:border-ink cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {previewModel3dOpen && model3dUrl.trim() && (
+                <div className="mt-3">
+                  <SectionErrorBoundary
+                    title="3D preview failed"
+                    description="Could not display this 3D file in the editor. Check that the URL is accessible and the .glb file is valid."
+                    resetKey={model3dUrl}
+                    className="h-[340px]"
+                  >
+                    <Suspense
+                      fallback={
+                        <div className="flex h-[340px] items-center justify-center rounded-2xl border border-line bg-surface text-xs text-muted">
+                          Loading 3D preview...
+                        </div>
+                      }
+                    >
+                      <Product3DViewer product={previewProduct} />
+                    </Suspense>
+                  </SectionErrorBoundary>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

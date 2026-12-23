@@ -78,6 +78,7 @@ export function writeLocal<T>(key: string, value: T): void {
 
 // Row mappers between Supabase snake_case and frontend camelCase
 export function mapProductRow(row: Record<string, unknown>): Product {
+  const id = String(row.id ?? '');
   const imageUrl = String(row.image_url ?? '');
   const rawGallery = Array.isArray(row.gallery_urls)
     ? (row.gallery_urls as string[]).filter(Boolean)
@@ -92,8 +93,10 @@ export function mapProductRow(row: Record<string, unknown>): Product {
       }))
     : [];
 
+  const modelUrlFromDb = typeof row.model_3d_url === 'string' ? row.model_3d_url.trim() : '';
+
   return {
-    id: String(row.id),
+    id,
     slug: String(row.slug),
     sku: String(row.sku),
     title: String(row.title),
@@ -112,7 +115,7 @@ export function mapProductRow(row: Record<string, unknown>): Product {
     imageUrl,
     galleryUrls: rawGallery.length > 0 ? rawGallery : imageUrl ? [imageUrl] : [],
     variants: rawVariants,
-    model3dUrl: typeof row.model_3d_url === 'string' ? row.model_3d_url : '',
+    model3dUrl: modelUrlFromDb,
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
@@ -455,6 +458,11 @@ export async function saveProduct(
 
     let { data, error } = await runSave(payload);
     if (error && /model_3d_url/i.test(error.message)) {
+      if (cleanModelUrl !== '') {
+        throw new Error(
+          "Your Supabase database is missing the model_3d_url column. Run this in Supabase SQL Editor and try saving again:\nALTER TABLE public.products ADD COLUMN IF NOT EXISTS model_3d_url text NOT NULL DEFAULT '';\nNOTIFY pgrst, 'reload schema';",
+        );
+      }
       const retryPayload = { ...payload };
       delete retryPayload.model_3d_url;
       ({ data, error } = await runSave(retryPayload));
@@ -581,41 +589,53 @@ export async function uploadProductModel3d(file: File): Promise<string> {
   if (!isGlb && !isGltf) {
     throw new Error('Please upload a .glb or .gltf 3D model file.');
   }
-  const maxBytes = 35 * 1024 * 1024;
+  const maxBytes = 25 * 1024 * 1024;
   if (file.size > maxBytes) {
-    throw new Error('3D model must be 35 MB or smaller. Please compress large files on gltf.report first.');
+    throw new Error(
+      '3D model must be 25 MB or smaller. Compress it on gltf.report first for faster mobile loading.',
+    );
   }
 
-  const readAsDataUrl = (): Promise<string> =>
-    new Promise((resolve, reject) => {
+  if (!isSupabaseConfigured || !supabase) {
+    if (file.size > 2.5 * 1024 * 1024) {
+      throw new Error(
+        'Local preview mode supports .glb files up to 2.5 MB. Compress this model on gltf.report or connect Supabase Storage to upload files up to 25 MB.',
+      );
+    }
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(new Error('Could not read selected 3D model file.'));
       reader.readAsDataURL(file);
     });
-
-  if (!isSupabaseConfigured || !supabase) {
-    return readAsDataUrl();
   }
 
-  try {
-    const ext = isGlb ? 'glb' : 'gltf';
-    const contentType = isGlb ? 'model/gltf-binary' : 'model/gltf+json';
-    const filePath = `models-3d/${Date.now()}-${safeUuid().slice(0, 6)}.${ext}`;
+  const ext = isGlb ? 'glb' : 'gltf';
+  const primaryContentType = isGlb ? 'model/gltf-binary' : 'model/gltf+json';
+  const filePath = `models-3d/${Date.now()}-${safeUuid().slice(0, 6)}.${ext}`;
 
-    const { error } = await supabase.storage
+  let { error } = await supabase.storage
+    .from('product-images')
+    .upload(filePath, file, { upsert: false, contentType: primaryContentType });
+
+  // Retry once with generic binary MIME type if bucket restricts model/gltf-binary
+  if (error && /mime|content.?type|not supported|invalid/i.test(error.message)) {
+    ({ error } = await supabase.storage
       .from('product-images')
-      .upload(filePath, file, { upsert: false, contentType });
-
-    if (error) {
-      return readAsDataUrl();
-    }
-
-    const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
-    return data.publicUrl;
-  } catch {
-    return readAsDataUrl();
+      .upload(filePath, file, { upsert: false, contentType: 'application/octet-stream' }));
   }
+
+  if (error) {
+    throw new Error(
+      `3D model upload to Supabase Storage failed: ${error.message}. Make sure the 'product-images' bucket allows .glb MIME types (model/gltf-binary, application/octet-stream), has a 25 MB limit, and your staff account has upload permissions (re-run supabase/schema.sql if needed).`,
+    );
+  }
+
+  const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
+  if (!data?.publicUrl) {
+    throw new Error('Supabase Storage did not return a public URL for the uploaded 3D model.');
+  }
+  return data.publicUrl;
 }
 
 const SUPPLIERS_STORAGE_KEY = 'classynt_product_suppliers_v1';

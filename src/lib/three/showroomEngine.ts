@@ -24,6 +24,7 @@ export interface ShowroomCallbacks {
   onHoverProduct: (product: Product | null, screenPos?: { x: number; y: number }) => void;
   onSelectProduct: (product: Product) => void;
   onCustomModelState?: (state: 'idle' | 'loading' | 'loaded' | 'fallback') => void;
+  onCustomModelError?: (message: string | null) => void;
   onWebglLost?: (lost: boolean) => void;
   onInspectLabels?: (labels: string[]) => void;
 }
@@ -85,6 +86,7 @@ export class ShowroomEngine {
   private container: HTMLElement;
   private callbacks: ShowroomCallbacks;
   private isSoftwareGl: boolean;
+  private isMobileGpu: boolean;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -154,17 +156,19 @@ export class ShowroomEngine {
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebgl();
 
-    const width = Math.max(container.clientWidth, 320);
-    const height = Math.max(container.clientHeight, 320);
+    const width = Math.max(container.clientWidth || container.offsetWidth || window.innerWidth || 320, 300);
+    const height = Math.max(container.clientHeight || container.offsetHeight || Math.round(window.innerHeight * 0.72) || 420, 320);
+    this.isMobileGpu = Math.min(window.innerWidth || width, width) < 768;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
+      antialias: !this.isSoftwareGl && !this.isMobileGpu,
+      powerPreference: this.isMobileGpu ? 'default' : 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    const maxDpr = this.isMobileGpu ? 1.5 : 2;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -209,9 +213,13 @@ export class ShowroomEngine {
     this.scene.add(this.showcaseGroup);
     this.applyTheme(initialDark);
 
-    // Pre-warm shaders once on GPU
+    // Pre-warm shaders once on GPU without crashing mobile drivers
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      try {
+        this.renderer.compile(this.scene, this.camera);
+      } catch {
+        // Fallback: shaders compile lazily on first draw
+      }
     }
 
     this.bindEvents();
@@ -233,7 +241,7 @@ export class ShowroomEngine {
     this.keyLight = new THREE.DirectionalLight(0xfff5e4, 1.55);
     this.keyLight.position.set(6, 12, 7);
     this.keyLight.castShadow = !this.isSoftwareGl;
-    const shadowRes = this.container.clientWidth < 768 ? 1024 : 2048;
+    const shadowRes = this.isMobileGpu ? 1024 : 2048;
     this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 32;
@@ -249,17 +257,23 @@ export class ShowroomEngine {
     this.rimLight.position.set(-7, 7, -10);
     this.scene.add(this.rimLight);
 
-    if (!this.isSoftwareGl) {
-      RectAreaLightUniformsLib.init();
-      this.rectLightLeft = new THREE.RectAreaLight(0xfffaf0, 2.2, 6, 1.6);
-      this.rectLightLeft.position.set(-4, 5.2, -1);
-      this.rectLightLeft.lookAt(-2, 0, -4.5);
-      this.scene.add(this.rectLightLeft);
+    // RectAreaLight LTC shaders can exhaust fragment uniforms on older mobile GPUs
+    if (!this.isSoftwareGl && !this.isMobileGpu) {
+      try {
+        RectAreaLightUniformsLib.init();
+        this.rectLightLeft = new THREE.RectAreaLight(0xfffaf0, 2.2, 6, 1.6);
+        this.rectLightLeft.position.set(-4, 5.2, -1);
+        this.rectLightLeft.lookAt(-2, 0, -4.5);
+        this.scene.add(this.rectLightLeft);
 
-      this.rectLightRight = new THREE.RectAreaLight(0xf2f6ff, 2.0, 6, 1.6);
-      this.rectLightRight.position.set(4, 5.2, -1);
-      this.rectLightRight.lookAt(2, 0, -4.5);
-      this.scene.add(this.rectLightRight);
+        this.rectLightRight = new THREE.RectAreaLight(0xf2f6ff, 2.0, 6, 1.6);
+        this.rectLightRight.position.set(4, 5.2, -1);
+        this.rectLightRight.lookAt(2, 0, -4.5);
+        this.scene.add(this.rectLightRight);
+      } catch {
+        this.rectLightLeft = null;
+        this.rectLightRight = null;
+      }
     }
 
     // Architectural Pavilion Floor
@@ -652,12 +666,15 @@ export class ShowroomEngine {
       slot.customGlbLoaded = true;
       if (this.inspectedProductId === slot.product.id) {
         this.callbacks.onCustomModelState?.('loaded');
+        this.callbacks.onCustomModelError?.(null);
         this.callbacks.onInspectLabels?.(customAssembly.layerLabels);
       }
       this.requestRender();
-    } catch {
+    } catch (err) {
       if (this.inspectedProductId === slot.product.id) {
         this.callbacks.onCustomModelState?.('fallback');
+        const msg = err instanceof Error ? err.message : 'Unable to decode custom 3D model.';
+        this.callbacks.onCustomModelError?.(msg.slice(0, 140));
       }
     }
   }
@@ -897,8 +914,8 @@ export class ShowroomEngine {
 
   private handleResize() {
     if (this.disposed) return;
-    const width = Math.max(this.container.clientWidth, 320);
-    const height = Math.max(this.container.clientHeight, 320);
+    const width = Math.max(this.container.clientWidth || this.container.offsetWidth || window.innerWidth || 320, 300);
+    const height = Math.max(this.container.clientHeight || this.container.offsetHeight || 420, 320);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   Box,
@@ -23,8 +23,10 @@ import { resolveMediaUrl } from '../lib/media';
 import { submitReview, subscribeNewsletter } from '../lib/contentService';
 import { trackViewContent } from '../lib/analytics';
 import { ProductImage } from '../components/ProductImage';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 
-const Product3DViewer = lazy(() =>
+const Product3DViewer = lazyWithRetry(() =>
   import('../components/showroom/Product3DViewer').then((m) => ({ default: m.Product3DViewer })),
 );
 
@@ -287,15 +289,24 @@ export function ProductDetailView({
             </div>
 
             {mediaMode === '3d' ? (
-              <Suspense
-                fallback={
-                  <div className="flex h-[440px] items-center justify-center rounded-3xl border border-line bg-well text-sm text-muted">
-                    Loading interactive 3D studio...
-                  </div>
-                }
+              <SectionErrorBoundary
+                title="3D preview couldn't load"
+                description="Your browser paused WebGL rendering or hit a temporary connection error. Switch back to Photos to view all product angles."
+                actionLabel="Back to Photos"
+                onAction={() => setMediaMode('photos')}
+                resetKey={product.id}
+                className="h-[420px]"
               >
-                <Product3DViewer product={product} activeVariantId={selectedVariantId} />
-              </Suspense>
+                <Suspense
+                  fallback={
+                    <div className="flex h-[440px] items-center justify-center rounded-3xl border border-line bg-well text-sm text-muted">
+                      Loading interactive 3D studio...
+                    </div>
+                  }
+                >
+                  <Product3DViewer product={product} activeVariantId={selectedVariantId} />
+                </Suspense>
+              </SectionErrorBoundary>
             ) : (
               <>
                 <div className="flex justify-center">

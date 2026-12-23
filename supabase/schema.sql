@@ -790,7 +790,27 @@ drop policy if exists "staff_read_insert_audit" on public.audit_logs;
 create policy "staff_read_insert_audit" on public.audit_logs for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
 -- Storage Bucket
-insert into storage.buckets (id, name, public) values ('product-images', 'product-images', true) on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'product-images',
+  'product-images',
+  true,
+  26214400,
+  array[
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/avif',
+    'model/gltf-binary',
+    'model/gltf+json',
+    'application/octet-stream'
+  ]::text[]
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
 drop policy if exists "public_view_product_images" on storage.objects;
 create policy "public_view_product_images" on storage.objects for select to anon, authenticated using (bucket_id = 'product-images');
 drop policy if exists "staff_upload_product_images" on storage.objects;

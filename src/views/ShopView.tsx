@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Box,
   ChevronLeft,
@@ -21,8 +21,10 @@ import type {
 import { CATEGORY_LABELS, formatMoney } from '../lib/format';
 import { ProductCard } from '../components/ProductCard';
 import { ProductImage } from '../components/ProductImage';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 
-const ShowroomExperience = lazy(() =>
+const ShowroomExperience = lazyWithRetry(() =>
   import('../components/showroom/ShowroomExperience').then((m) => ({
     default: m.ShowroomExperience,
   })),
@@ -307,46 +309,55 @@ export function ShopView({
 
   if (viewMode === 'showroom') {
     return (
-      <main className="w-full max-w-full bg-canvas">
-        <Suspense
-          fallback={
-            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 py-16 text-center">
-              <p className="text-sm font-medium text-ink">Loading interactive 3D showroom...</p>
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                className="min-h-[40px] rounded-full border border-line bg-surface px-5 text-xs font-medium text-ink hover:border-ink cursor-pointer"
-              >
-                Switch to Catalog Grid
-              </button>
-            </div>
-          }
+      <main className="w-full max-w-full bg-canvas px-0">
+        <SectionErrorBoundary
+          title="3D Showroom couldn't load on this device"
+          description="Your mobile browser paused WebGL or lost connection while loading the 3D engine. You can browse every product smoothly in the catalog grid."
+          actionLabel="Open Catalog Grid"
+          onAction={() => setViewMode('grid')}
+          resetKey={category}
+          className="mx-4 my-10 min-h-[56vh] sm:mx-6"
         >
-          <ShowroomExperience
-            products={products}
-            settings={settings}
-            currency={currency}
-            theme={theme}
-            category={category}
-            viewMode={viewMode}
-            onChangeCategory={(cat) => {
-              setCategory(cat);
-              setPage(1);
-            }}
-            onChangeViewMode={setViewMode}
-            onChangeCurrency={onChangeCurrency}
-            onOpenProduct={onOpenProduct}
-            onAddToBag={(product, qty = 1, variantId, variantLabel) => {
-              if (onAddToBag) {
-                onAddToBag(product, qty, variantId, variantLabel);
-              } else {
-                onQuickAdd(product);
-              }
-            }}
-            onGoCalculator={onGoCalculator}
-            onGoHome={onGoHome}
-          />
-        </Suspense>
+          <Suspense
+            fallback={
+              <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+                <p className="text-sm font-medium text-ink">Loading interactive 3D showroom...</p>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className="min-h-[40px] rounded-full border border-line bg-surface px-5 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+                >
+                  Switch to Catalog Grid
+                </button>
+              </div>
+            }
+          >
+            <ShowroomExperience
+              products={products}
+              settings={settings}
+              currency={currency}
+              theme={theme}
+              category={category}
+              viewMode={viewMode}
+              onChangeCategory={(cat) => {
+                setCategory(cat);
+                setPage(1);
+              }}
+              onChangeViewMode={setViewMode}
+              onChangeCurrency={onChangeCurrency}
+              onOpenProduct={onOpenProduct}
+              onAddToBag={(product, qty = 1, variantId, variantLabel) => {
+                if (onAddToBag) {
+                  onAddToBag(product, qty, variantId, variantLabel);
+                } else {
+                  onQuickAdd(product);
+                }
+              }}
+              onGoCalculator={onGoCalculator}
+              onGoHome={onGoHome}
+            />
+          </Suspense>
+        </SectionErrorBoundary>
       </main>
     );
   }
