@@ -42,6 +42,8 @@ import {
   HERO_SYSTEMS_IMAGE,
   IMG_GUIDE_CHOOSE,
   IMG_GUIDE_EXPLAINED,
+  STORY_IMAGE,
+  TRANSITION_STORY_IMAGE,
   friendlyNetworkError,
   resolveMediaUrl,
 } from './media';
@@ -52,8 +54,51 @@ const HERO_IMAGE_URLS = new Set<string>([
   HERO_SYSTEMS_IMAGE,
   HERO_AFRICA_IMAGE,
   HERO_LIVING_IMAGE,
+  STORY_IMAGE,
   '/assets/solar-hero.jpg',
 ]);
+
+function upgradeLegacySettings(s: StoreSettings): StoreSettings {
+  const headline = (s.storyHeadline ?? '').trim();
+  const body = (s.storyBody ?? '').trim();
+  const eyebrow = (s.storyEyebrow ?? '').trim();
+  const email = (s.supportEmail ?? '').trim();
+  const resolvedStoryImg = resolveMediaUrl(s.storyImageUrl);
+
+  const isLegacyHeadline =
+    !headline ||
+    headline.startsWith('Empowering Africa Through Solar Innovation') ||
+    headline.startsWith('Thoughtful off-grid hardware, delivered with care') ||
+    headline === 'Our transition from JeoHelios';
+
+  const isLegacyBody =
+    !body ||
+    body.startsWith('Formerly known as JeoHelios, now Classynt Energy under Classynt Group, founded by') ||
+    body.startsWith('What started as JeoHelios continues as Classynt Energy');
+
+  const isLegacyEyebrow =
+    !eyebrow ||
+    eyebrow.toLowerCase() === 'our transition from jeohelios';
+
+  const isHeroImageOnStory =
+    !resolvedStoryImg ||
+    HERO_IMAGE_URLS.has(resolvedStoryImg) ||
+    /story_solar_lifestyle|story_classynt_transition|story_transition_simple|hero_solar_systems|hero_africa_rooftop|hero_solar_living_room/i.test(
+      resolvedStoryImg,
+    );
+
+  return {
+    ...s,
+    supportEmail:
+      !email || email.toLowerCase() === 'support@jeohelios.com'
+        ? INITIAL_SETTINGS.supportEmail
+        : email,
+    storyImageUrl: isHeroImageOnStory ? TRANSITION_STORY_IMAGE : resolvedStoryImg,
+    storyEyebrow: isLegacyEyebrow ? INITIAL_SETTINGS.storyEyebrow : eyebrow,
+    storyHeadline: isLegacyHeadline ? INITIAL_SETTINGS.storyHeadline : headline,
+    storyBody: isLegacyBody ? INITIAL_SETTINGS.storyBody : body,
+  };
+}
 
 function normalizeGuideImage(guide: SolarGuide): SolarGuide {
   const current = resolveMediaUrl(guide.coverImageUrl);
@@ -194,7 +239,8 @@ function mapZoneRow(row: Record<string, unknown>): ShippingZoneRate {
 
 function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
   const rawSlides = Array.isArray(row.hero_slides) ? (row.hero_slides as HeroSlide[]) : [];
-  return {
+
+  return upgradeLegacySettings({
     brandName: String(row.brand_name ?? INITIAL_SETTINGS.brandName),
     formerBrandName: String(row.former_brand_name ?? INITIAL_SETTINGS.formerBrandName),
     announcementText: String(row.announcement_text ?? INITIAL_SETTINGS.announcementText),
@@ -259,7 +305,7 @@ function mapSettingsRow(row: Record<string, unknown>): StoreSettings {
       row.page_contents && typeof row.page_contents === 'object'
         ? (row.page_contents as Partial<Record<InfoPageSlug, PageContentEntry>>)
         : {},
-  };
+  });
 }
 
 export function mapOrderRow(row: Record<string, unknown>): Order {
@@ -412,7 +458,7 @@ export async function fetchStorefrontData(): Promise<BootstrapData> {
     products: readLocal<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS),
     countries: readLocal<ShippingCountry[]>(STORAGE_KEYS.countries, INITIAL_COUNTRIES),
     zones: readLocal<ShippingZoneRate[]>(STORAGE_KEYS.zones, INITIAL_ZONE_RATES),
-    settings: readLocal<StoreSettings>(STORAGE_KEYS.settings, INITIAL_SETTINGS),
+    settings: upgradeLegacySettings(readLocal<StoreSettings>(STORAGE_KEYS.settings, INITIAL_SETTINGS)),
     guides: readLocal<SolarGuide[]>(STORAGE_KEYS.guides, INITIAL_GUIDES).map(normalizeGuideImage),
     faqs: readLocal<FaqItem[]>(STORAGE_KEYS.faqs, INITIAL_FAQS),
     reviews: readLocal<ProductReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS),

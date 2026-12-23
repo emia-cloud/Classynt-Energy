@@ -16,9 +16,10 @@ import {
   IMG_FAN,
   IMG_GUIDE_CHOOSE,
   IMG_LAMP,
+  IMG_POWER_BANK,
   IMG_ROUTER,
   IMG_SPEAKER,
-  STORY_IMAGE,
+  TRANSITION_STORY_IMAGE,
 } from '../data/seed';
 import type {
   CurrencyCode,
@@ -70,7 +71,7 @@ const FILTER_TABS: Array<'all' | ProductCategory> = [
 ];
 
 const VISUAL_CATEGORIES: Array<{ key: ProductCategory; subtitle: string; image: string }> = [
-  { key: 'power_banks', subtitle: 'Portable blackout backup', image: STORY_IMAGE },
+  { key: 'power_banks', subtitle: 'Portable blackout backup', image: IMG_POWER_BANK },
   { key: 'solar_fans', subtitle: 'Quiet all-night cooling', image: IMG_FAN },
   { key: 'routers', subtitle: 'IP66 outdoor 4G WiFi', image: IMG_ROUTER },
   { key: 'lighting', subtitle: 'Warm solar lanterns', image: IMG_LAMP },
@@ -806,7 +807,7 @@ export function HomeView({
         <div className="grid grid-cols-1 items-stretch gap-8 overflow-hidden rounded-3xl border border-line bg-surface lg:grid-cols-12">
           <div className="aspect-[4/3] lg:col-span-6 lg:aspect-auto">
             <ProductImage
-              src={settings.storyImageUrl || STORY_IMAGE}
+              src={settings.storyImageUrl || TRANSITION_STORY_IMAGE}
               alt={settings.storyHeadline}
               fit="cover"
               className="h-full w-full"
@@ -819,7 +820,7 @@ export function HomeView({
             <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl text-balance">
               {settings.storyHeadline}
             </h2>
-            <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">
+            <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-muted sm:text-base">
               {settings.storyBody}
             </p>
 

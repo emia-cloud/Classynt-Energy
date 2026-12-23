@@ -173,8 +173,8 @@ export function Footer({
               <li><button type="button" onClick={onGoGuides} className="cursor-pointer hover:text-ink transition-colors">Knowledge Hub</button></li>
               <li><button type="button" onClick={() => onGoInfo('quote')} className="cursor-pointer hover:text-ink transition-colors">Bulk / Commercial Quotes</button></li>
               <li><button type="button" onClick={() => onGoInfo('faq')} className="cursor-pointer hover:text-ink transition-colors">FAQ</button></li>
-              <li><button type="button" onClick={() => onGoInfo('shipping')} className="cursor-pointer hover:text-ink transition-colors">Shipping Policy</button></li>
-              <li><button type="button" onClick={() => onGoInfo('returns')} className="cursor-pointer hover:text-ink transition-colors">Returns &amp; Warranty</button></li>
+              <li><button type="button" onClick={() => onGoInfo('shipping')} className="cursor-pointer hover:text-ink transition-colors">Delivery Policy</button></li>
+              <li><button type="button" onClick={() => onGoInfo('returns')} className="cursor-pointer hover:text-ink transition-colors">Refund &amp; Returns Policy</button></li>
             </ul>
           </div>
 

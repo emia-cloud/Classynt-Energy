@@ -6,8 +6,8 @@ import { saveStoreSettings, uploadProductImage } from '../../lib/dataService';
 
 const EDITABLE_PAGES: Array<{ slug: InfoPageSlug; label: string }> = [
   { slug: 'about', label: 'About Us' },
-  { slug: 'shipping', label: 'Shipping & Delivery' },
-  { slug: 'returns', label: 'Returns & Warranty' },
+  { slug: 'shipping', label: 'Delivery Policy' },
+  { slug: 'returns', label: 'Refund & Returns Policy' },
   { slug: 'privacy', label: 'Privacy Policy' },
   { slug: 'terms', label: 'Terms & Conditions' },
   { slug: 'cookies', label: 'Cookie Policy' },

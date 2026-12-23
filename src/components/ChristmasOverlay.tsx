@@ -188,6 +188,44 @@ export function ChristmasOverlay() {
       return Boolean(target.closest(INTERACTIVE_SELECTOR));
     };
 
+    let savedBodyStyles: {
+      userSelect: string;
+      webkitUserSelect: string;
+      touchAction: string;
+      cursor: string;
+    } | null = null;
+
+    const lockPageInteraction = () => {
+      if (savedBodyStyles) return;
+      const bodyStyle = document.body.style as CSSStyleDeclaration & { webkitUserSelect?: string };
+      savedBodyStyles = {
+        userSelect: bodyStyle.userSelect,
+        webkitUserSelect: bodyStyle.webkitUserSelect ?? '',
+        touchAction: bodyStyle.touchAction,
+        cursor: bodyStyle.cursor,
+      };
+      bodyStyle.userSelect = 'none';
+      bodyStyle.webkitUserSelect = 'none';
+      bodyStyle.touchAction = 'none';
+      bodyStyle.cursor = 'grabbing';
+      window.getSelection()?.removeAllRanges();
+    };
+
+    const unlockPageInteraction = () => {
+      if (!savedBodyStyles) return;
+      const bodyStyle = document.body.style as CSSStyleDeclaration & { webkitUserSelect?: string };
+      bodyStyle.userSelect = savedBodyStyles.userSelect;
+      bodyStyle.webkitUserSelect = savedBodyStyles.webkitUserSelect;
+      bodyStyle.touchAction = savedBodyStyles.touchAction;
+      bodyStyle.cursor = savedBodyStyles.cursor;
+      savedBodyStyles = null;
+    };
+
+    const isInSnowZone = (x: number, y: number) => {
+      const bankTop = height - getBankHeightAt(x);
+      return y >= Math.min(height - GRAB_BAND_PX, bankTop - 26);
+    };
+
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (isInteractiveTarget(e.target)) return;
@@ -197,7 +235,9 @@ export function ChristmasOverlay() {
       const bankTop = height - getBankHeightAt(x);
 
       // Start scooping a snowball when pressing near or inside the snowdrift
-      if (y >= Math.min(height - GRAB_BAND_PX, bankTop - 26)) {
+      if (isInSnowZone(x, y)) {
+        e.preventDefault();
+        lockPageInteraction();
         const scooped = scoopSnow(x, 4.5, 6);
         held = {
           x,
@@ -209,6 +249,44 @@ export function ChristmasOverlay() {
           lastScoopY: y,
         };
         spawnPuff(x, Math.min(y, bankTop), 7, 2.2, 2.0);
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      if (isInteractiveTarget(e.target)) return;
+      const t = e.touches[0];
+      if (isInSnowZone(t.clientX, t.clientY)) {
+        e.preventDefault();
+        lockPageInteraction();
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (held || savedBodyStyles) {
+        e.preventDefault();
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) {
+        if (held) {
+          releaseHeld();
+        } else {
+          unlockPageInteraction();
+        }
+      }
+    };
+
+    const handleSelectStart = (e: Event) => {
+      if (held || savedBodyStyles) {
+        e.preventDefault();
+      }
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (held || savedBodyStyles) {
+        e.preventDefault();
       }
     };
 
@@ -298,10 +376,12 @@ export function ChristmasOverlay() {
       }
       spawnPuff(held.x, held.y, 6, 2.0, 1.5);
       held = null;
+      unlockPageInteraction();
     };
 
     const handlePointerUp = (e: PointerEvent) => releaseHeld(e.pointerId);
     const handlePointerCancel = (e: PointerEvent) => releaseHeld(e.pointerId);
+    const handleWindowBlur = () => releaseHeld();
 
     const isDarkMode = () => document.documentElement.classList.contains('dark');
 
@@ -527,20 +607,35 @@ export function ChristmasOverlay() {
     };
 
     window.addEventListener('resize', resize, { passive: true });
-    window.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    window.addEventListener('pointerdown', handlePointerDown, { passive: false });
+    window.addEventListener('touchstart', handleTouchStart, { passive: false });
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
     window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('blur', handleWindowBlur);
+    document.addEventListener('selectstart', handleSelectStart);
     document.addEventListener('visibilitychange', handleVisibility);
     rafId = window.requestAnimationFrame(step);
 
     return () => {
+      unlockPageInteraction();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('touchcancel', handleTouchEnd);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
+      window.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('selectstart', handleSelectStart);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);

@@ -13,7 +13,7 @@ import {
 import type { FaqItem, InfoPageSlug, StoreSettings } from '../types';
 import { submitBulkQuote, submitSupportClaim } from '../lib/contentService';
 import { COUNTRY_DIAL_CODES } from '../data/regions';
-import { formatMoney } from '../lib/format';
+import { LegalPolicyContent } from '../components/LegalPolicyContent';
 
 interface InfoPagesViewProps {
   page: InfoPageSlug;
@@ -30,10 +30,10 @@ const INFO_NAV: Array<{ slug: InfoPageSlug; label: string }> = [
   { slug: 'contact', label: 'Contact' },
   { slug: 'quote', label: 'Bulk Quote' },
   { slug: 'faq', label: 'FAQ' },
-  { slug: 'shipping', label: 'Shipping' },
-  { slug: 'returns', label: 'Returns & Warranty' },
+  { slug: 'shipping', label: 'Delivery Policy' },
+  { slug: 'returns', label: 'Refund & Returns Policy' },
   { slug: 'privacy', label: 'Privacy Policy' },
-  { slug: 'terms', label: 'Terms of Service' },
+  { slug: 'terms', label: 'Terms & Conditions' },
   { slug: 'cookies', label: 'Cookie Policy' },
   { slug: 'disclaimer', label: 'Disclaimer' },
 ];
@@ -174,43 +174,34 @@ export function InfoPagesView({
               <p className="text-xs font-semibold uppercase tracking-widest text-accent">
                 Formerly {settings.formerBrandName} · Under Classynt Group
               </p>
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-                {settings.pageContents?.about?.headline?.trim() || settings.storyHeadline}
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl text-balance">
+                {settings.pageContents?.about?.headline?.trim() || 'Our Transition from JeoHelios'}
               </h1>
-              <div className="rounded-2xl border border-line bg-well px-5 py-4 text-sm leading-relaxed text-ink">
-                <p className="font-medium">
-                  Formerly known as <span className="text-accent">{settings.formerBrandName}</span>,
-                  now <span className="text-accent">{settings.brandName}</span> under{' '}
-                  <strong>Classynt Group</strong>.
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  <strong className="text-ink">Emmanuel Oche Jerome</strong> — Founder &amp; Chief Executive Officer
-                </p>
-              </div>
               {settings.pageContents?.about?.body?.trim() ? (
                 <div className="whitespace-pre-line text-sm leading-relaxed text-ink-secondary sm:text-base">
                   {settings.pageContents.about.body}
                 </div>
               ) : (
-                <>
-                  <p className="text-base leading-relaxed text-ink-secondary">
-                    {settings.brandName} was founded with a clear, singular purpose: to help solve
-                    Africa&apos;s persistent energy challenges using dependable solar technology.
-                    Based in Nigeria and currently delivering to Nigeria and Ghana with plans to
-                    expand further across Africa, we make clean, reliable solar energy more
-                    accessible for homes, businesses, schools, and communities.
+                <div className="space-y-4 text-base leading-relaxed text-ink-secondary">
+                  <p>
+                    JeoHelios was founded with a simple mission: to deliver reliable solar energy
+                    solutions across Africa. As our vision expanded beyond a single product
+                    line—and as we joined the wider Classynt Group ecosystem alongside our
+                    education technology arm—we evolved our identity to {settings.brandName}.
                   </p>
-                  <p className="text-sm leading-relaxed text-ink-secondary">
-                    We began by sourcing high-end, reliable solar products from trusted global
-                    manufacturers—making it easier to access solar panels, batteries, power
-                    stations, lighting, cooling fans, and solar-powered 4G routers that combine
-                    quality, performance, and affordability. Over time, our long-term trajectory is
-                    built on evolving from a trusted retail provider into an active African clean
-                    energy manufacturer building renewable energy technology tailored specifically
-                    to the growing energy demands of African homes, businesses, and communities.
+                  <p>
+                    The name changed to reflect a bigger structure and shared engineering standards,
+                    but the core mission remains the same: providing practical solar e-commerce
+                    today, and building toward local solar manufacturing for Africa tomorrow.
                   </p>
-                </>
+                </div>
               )}
+              <div className="rounded-2xl border border-line bg-well px-5 py-4 text-sm text-ink">
+                <p className="font-medium">Emmanuel Oche Jerome</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  Founder &amp; Chief Executive Officer · Classynt Group
+                </p>
+              </div>
               <div className="grid gap-4 pt-2 sm:grid-cols-3">
                 <div className="min-w-0 rounded-2xl bg-well p-5">
                   <ShieldCheck className="h-5 w-5 text-accent" />
@@ -595,263 +586,13 @@ export function InfoPagesView({
             </div>
           )}
 
-          {page === 'shipping' && (
-            <div className="space-y-5 text-sm leading-relaxed text-ink-secondary">
-              <p className="text-xs font-semibold uppercase tracking-widest text-accent">
-                Delivery Policy
-              </p>
-              <h1 className="font-display text-3xl font-semibold text-ink">
-                {settings.pageContents?.shipping?.headline?.trim() || 'Shipping & Delivery Policy'}
-              </h1>
-              {settings.pageContents?.shipping?.body?.trim() ? (
-                <div className="whitespace-pre-line">{settings.pageContents.shipping.body}</div>
-              ) : (
-                <>
-                  <p>
-                    {settings.brandName} currently delivers to <strong className="text-ink">Nigeria and Ghana</strong>,
-                    with plans to expand further across Africa. Local last-mile fulfillment is
-                    coordinated through <strong className="text-ink">{settings.logisticsPartner}</strong>{' '}
-                    and trusted fulfillment partners.
-                  </p>
-                  <div className="grid gap-4 py-2 sm:grid-cols-2">
-                    <div className="rounded-2xl bg-well p-5">
-                      <h2 className="font-display text-base font-semibold text-ink">
-                        Estimated Delivery Window
-                      </h2>
-                      <ul className="mt-2 space-y-1.5 text-sm">
-                        <li>• Standard sourced orders: <strong>7–15 business days</strong></li>
-                        <li>• Exact timing depends on the product, supplier, and delivery region</li>
-                        <li>• Locally stocked metro items may dispatch faster via {settings.logisticsPartner}</li>
-                      </ul>
-                    </div>
-                    <div className="rounded-2xl bg-well p-5">
-                      <h2 className="font-display text-base font-semibold text-ink">
-                        Order Tracking &amp; Cancellations
-                      </h2>
-                      <ul className="mt-2 space-y-1.5 text-sm">
-                        <li>• Tracking information is provided whenever available from our partners</li>
-                        <li>• Orders may be cancelled <strong>only before</strong> they enter processing or shipping</li>
-                        <li>
-                          • Free Nigeria shipping on orders from{' '}
-                          {formatMoney(settings.freeShippingThresholdNgn, 'NGN', settings.ngnToGhsRate)}
-                        </li>
-                      </ul>
-                    </div>
-                  </div>
-                  <p>
-                    <strong className="text-ink">Product availability changes:</strong> If an item
-                    becomes unavailable after purchase, we may offer a full refund or an alternative
-                    product of equal value (subject to your approval).
-                  </p>
-                </>
-              )}
-              <p>
-                Monitor your shipment progress anytime on our{' '}
-                <button
-                  type="button"
-                  onClick={onGoTrack}
-                  className="font-semibold text-accent underline cursor-pointer"
-                >
-                  Track Order
-                </button>{' '}
-                page.
-              </p>
-            </div>
-          )}
-
-          {page === 'returns' && (
-            <div className="space-y-5 text-sm leading-relaxed text-ink-secondary">
-              <p className="text-xs font-semibold uppercase tracking-widest text-accent">
-                Refunds, Returns &amp; Warranty
-              </p>
-              <h1 className="font-display text-3xl font-semibold text-ink">
-                {settings.pageContents?.returns?.headline?.trim() || 'Returns, Refunds & Warranty Policy'}
-              </h1>
-              {settings.pageContents?.returns?.body?.trim() ? (
-                <div className="whitespace-pre-line">{settings.pageContents.returns.body}</div>
-              ) : (
-                <>
-                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                    Change-of-Mind Returns
-                  </h2>
-                  <p>
-                    Because items are sourced and fulfilled per order through trusted manufacturers
-                    and suppliers, <strong className="text-ink">change-of-mind returns are not accepted</strong>.
-                    Please review specifications and compatibility carefully before checkout—our
-                    support team is happy to help you choose before ordering.
-                  </p>
-                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                    Incorrect, Damaged, or Defective Items (14-Day Window)
-                  </h2>
-                  <p>
-                    If you receive an incorrect, damaged, or defective product, you must contact{' '}
-                    {settings.brandName} within <strong className="text-ink">14 days of delivery</strong>.
-                    Claims require your order number, <strong className="text-ink">clear photographs of the product</strong>,
-                    and a <strong className="text-ink">video showing the item&apos;s condition and packaging</strong>{' '}
-                    for investigation with our shipping and fulfillment partners.
-                  </p>
-                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                    Exclusions &amp; Supplier Review
-                  </h2>
-                  <p>
-                    Refunds and returns are not automatically granted. Items do not qualify if they
-                    have been used, or damaged after delivery due to misuse, improper installation,
-                    unauthorized modifications, or negligence. Certain requests require review and
-                    approval from our fulfillment partners.
-                  </p>
-                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                    Refund Processing Time &amp; Method
-                  </h2>
-                  <p>
-                    Approved refunds are processed strictly back to your <strong className="text-ink">original payment method</strong>{' '}
-                    (securely handled via Flutterwave) and typically take <strong className="text-ink">5 to 10 business days</strong>{' '}
-                    (or up to 14 business days depending on your bank or review context) to reflect.
-                  </p>
-                  <h2 className="pt-2 font-display text-lg font-semibold text-ink">
-                    Manufacturer Warranties &amp; Liability
-                  </h2>
-                  <p>
-                    Warranty coverage varies by product and manufacturer—whenever a product carries
-                    a warranty, its terms are stated directly on the individual product page.{' '}
-                    {settings.brandName} is not responsible for damage resulting from improper
-                    installation, incorrect usage, unauthorized modifications, failure to follow
-                    manufacturer instructions, or accidents after successful delivery.
-                  </p>
-                </>
-              )}
-              <p>
-                To file a claim, visit{' '}
-                <button
-                  type="button"
-                  onClick={onGoTrack}
-                  className="font-semibold text-accent underline cursor-pointer"
-                >
-                  Track Order
-                </button>{' '}
-                or contact <strong className="text-ink">{settings.supportEmail}</strong>.
-              </p>
-            </div>
-          )}
-
-          {page === 'privacy' && (
-            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
-              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">
-                {settings.pageContents?.privacy?.headline?.trim() || 'Privacy Policy'}
-              </h1>
-              {settings.pageContents?.privacy?.body?.trim() ? (
-                <div className="whitespace-pre-line">{settings.pageContents.privacy.body}</div>
-              ) : (
-                <>
-                  <p>
-                    {settings.brandName} (under Classynt Group, formerly {settings.formerBrandName})
-                    collects personal information solely as necessary to process orders, facilitate
-                    secure checkouts via Flutterwave, coordinate delivery with{' '}
-                    {settings.logisticsPartner} and fulfillment partners, and enhance customer support.
-                  </p>
-                  <p>
-                    Payment card and bank details are processed securely by Flutterwave and are never
-                    stored on {settings.brandName} servers. Delivery contact details (name, phone,
-                    address, LGA, or GhanaPostGPS) are shared only to complete your shipment.
-                  </p>
-                  <p>
-                    You may request access, correction, or deletion of your customer account data at
-                    any time by emailing{' '}
-                    <a href={`mailto:${settings.supportEmail}`} className="font-semibold text-accent underline">
-                      {settings.supportEmail}
-                    </a>
-                    .
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-
-          {page === 'terms' && (
-            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
-              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">
-                {settings.pageContents?.terms?.headline?.trim() || 'Terms & Conditions'}
-              </h1>
-              {settings.pageContents?.terms?.body?.trim() ? (
-                <div className="whitespace-pre-line">{settings.pageContents.terms.body}</div>
-              ) : (
-                <>
-                  <p>
-                    {settings.brandName} (operated under Classynt Group, formerly{' '}
-                    {settings.formerBrandName}) operates as an online solar technology retailer
-                    sourcing products from trusted global manufacturers and suppliers. By placing an
-                    order, you agree to provide accurate delivery and contact details for Nigeria or
-                    Ghana fulfillment.
-                  </p>
-                  <p>
-                    <strong className="text-ink">Pricing &amp; Errors:</strong> All prices are shown
-                    in Nigerian Naira (₦) or converted to Ghana Cedis (GH₵) at checkout and are
-                    subject to change without notice. In the event of a pricing or description
-                    error, we reserve the right to cancel affected orders and issue full refunds.
-                  </p>
-                  <p>
-                    <strong className="text-ink">Fraud Prevention:</strong> We reserve the right to
-                    delay, investigate, or cancel suspicious or unauthorized orders and may request
-                    extra verification details before dispatch.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-
-          {page === 'cookies' && (
-            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
-              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">
-                {settings.pageContents?.cookies?.headline?.trim() || 'Cookie Policy'}
-              </h1>
-              {settings.pageContents?.cookies?.body?.trim() ? (
-                <div className="whitespace-pre-line">{settings.pageContents.cookies.body}</div>
-              ) : (
-                <>
-                  <p>
-                    {settings.brandName} uses <strong className="text-ink">essential cookies</strong>{' '}
-                    and browser storage to keep items in your shopping bag, enable secure customer
-                    login and checkout, remember your preferred currency (NGN or GHS), and save your
-                    light/dark display preference.
-                  </p>
-                  <p>
-                    Optional <strong className="text-ink">performance, analytics, and marketing cookies</strong>{' '}
-                    (such as Google Analytics 4 or Meta Pixel, when enabled) help measure traffic
-                    and improve browsing experience. They only load after you choose Accept on our
-                    cookie banner, and you can manage or block non-essential cookies anytime in your
-                    browser settings.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-
-          {page === 'disclaimer' && (
-            <div className="space-y-4 text-sm leading-relaxed text-ink-secondary">
-              <p className="text-xs font-semibold uppercase tracking-widest text-accent">Legal</p>
-              <h1 className="font-display text-3xl font-semibold text-ink">
-                {settings.pageContents?.disclaimer?.headline?.trim() || 'Product Disclaimer'}
-              </h1>
-              {settings.pageContents?.disclaimer?.body?.trim() ? (
-                <div className="whitespace-pre-line">{settings.pageContents.disclaimer.body}</div>
-              ) : (
-                <>
-                  <p>
-                    Solar charging times, battery runtime, and 4G wireless range vary with local
-                    sunlight intensity, weather conditions, fan speed, network carrier coverage, and
-                    physical obstructions. Listed specifications represent typical performance under
-                    standard outdoor testing conditions.
-                  </p>
-                  <p>
-                    Always follow the enclosed manufacturer manual. {settings.brandName} is not
-                    liable for improper installation, unauthorized modifications, or keeping
-                    indoor-rated hardware exposed to direct rain or standing water.
-                  </p>
-                </>
-              )}
-            </div>
+          {(page === 'shipping' ||
+            page === 'returns' ||
+            page === 'privacy' ||
+            page === 'terms' ||
+            page === 'cookies' ||
+            page === 'disclaimer') && (
+            <LegalPolicyContent slug={page} settings={settings} onGoTrack={onGoTrack} />
           )}
         </div>
       </div>

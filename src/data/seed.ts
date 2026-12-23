@@ -20,9 +20,11 @@ import {
   IMG_GUIDE_CHOOSE,
   IMG_GUIDE_EXPLAINED,
   IMG_LAMP,
+  IMG_POWER_BANK,
   IMG_ROUTER,
   IMG_SPEAKER,
   STORY_IMAGE,
+  TRANSITION_STORY_IMAGE,
 } from '../lib/media';
 
 export {
@@ -33,9 +35,11 @@ export {
   IMG_GUIDE_CHOOSE,
   IMG_GUIDE_EXPLAINED,
   IMG_LAMP,
+  IMG_POWER_BANK,
   IMG_ROUTER,
   IMG_SPEAKER,
   STORY_IMAGE,
+  TRANSITION_STORY_IMAGE,
 };
 
 export const INITIAL_SETTINGS: StoreSettings = {
@@ -46,7 +50,7 @@ export const INITIAL_SETTINGS: StoreSettings = {
   showAnnouncement: true,
   ngnToGhsRate: 0.0098,
   freeShippingThresholdNgn: 450000,
-  supportEmail: 'support@jeohelios.com',
+  supportEmail: 'support@energy.classynt.com',
   whatsappNumber: '+2348000000000',
   logisticsPartner: 'GIG Logistics',
   heroImageUrl: HERO_SYSTEMS_IMAGE,
@@ -90,11 +94,11 @@ export const INITIAL_SETTINGS: StoreSettings = {
       targetCategory: 'solar_fans',
     },
   ],
-  storyImageUrl: STORY_IMAGE,
+  storyImageUrl: TRANSITION_STORY_IMAGE,
   storyEyebrow: 'Formerly JeoHelios · Under Classynt Group',
-  storyHeadline: 'Empowering Africa Through Solar Innovation.',
+  storyHeadline: 'Our Transition from JeoHelios',
   storyBody:
-    'Formerly known as JeoHelios, now Classynt Energy under Classynt Group, founded by Emmanuel Oche Jerome. Our mission is to provide affordable, dependable solar solutions that improve everyday life while supporting Africa’s transition toward cleaner, sustainable energy—evolving from a trusted solar retailer into an innovative clean-energy technology developer.',
+    'JeoHelios was founded with a simple mission: to deliver reliable solar energy solutions across Africa. As our vision expanded beyond a single product line—and as we joined the wider Classynt Group ecosystem alongside our education technology arm—we evolved our identity to Classynt Energy.\n\nThe name changed to reflect a bigger structure and shared engineering standards, but the core mission remains the same: providing practical solar e-commerce today, and building toward local solar manufacturing for Africa tomorrow.',
   footerTagline:
     'Empowering Africa Through Solar Innovation. Formerly known as JeoHelios, now Classynt Energy under Classynt Group.',
   accentColor: '#b87314',
