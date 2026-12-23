@@ -118,7 +118,7 @@ export function TeamPanel({ currentStaff, onToast, onAudit }: TeamPanelProps) {
   return (
     <div className="mt-6 space-y-6 animate-fade-rise">
       {error && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+        <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] px-4 py-3 text-xs leading-relaxed text-[#92400E] dark:border-[#78350F] dark:bg-[#261B07] dark:text-[#FDE68A]">
           {error}
         </div>
       )}
@@ -159,8 +159,8 @@ export function TeamPanel({ currentStaff, onToast, onAudit }: TeamPanelProps) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Temp password (optional)"
-              minLength={6}
+              placeholder="Temp password (8+ chars, optional)"
+              minLength={8}
               className="min-h-[42px] rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink"
             />
             <select
@@ -185,7 +185,7 @@ export function TeamPanel({ currentStaff, onToast, onAudit }: TeamPanelProps) {
           </div>
         </form>
       ) : (
-        <div className="rounded-2xl border border-line bg-well/50 p-4 text-xs text-muted">
+        <div className="rounded-2xl border border-line bg-well p-4 text-xs text-muted">
           You are signed in as <strong className="text-ink">Staff</strong>. Only an{' '}
           <strong className="text-ink">Admin</strong> can add, deactivate, or change roles for team
           members.
@@ -222,8 +222,8 @@ export function TeamPanel({ currentStaff, onToast, onAudit }: TeamPanelProps) {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                           member.active
-                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                            : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                            ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#0B2918] dark:text-[#4ADE80]'
+                            : 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-[#2A1215] dark:text-[#FCA5A5]'
                         }`}
                       >
                         {member.active ? 'Active' : 'Disabled'}
@@ -293,7 +293,7 @@ export function TeamPanel({ currentStaff, onToast, onAudit }: TeamPanelProps) {
           and <code className="rounded bg-well px-1.5 py-0.5">flutterwave-webhook</code> with either:
         </p>
         <div className="grid gap-3 pt-1 sm:grid-cols-2 text-xs">
-          <div className="rounded-xl bg-well/60 p-4 space-y-1">
+          <div className="rounded-xl bg-well p-4 space-y-1">
             <p className="font-semibold text-ink">Option 1: Meta WhatsApp Cloud API (Official)</p>
             <p className="text-muted">Set in Supabase → Edge Function Secrets:</p>
             <ul className="font-mono text-[11px] text-ink-secondary space-y-0.5 pt-1">
@@ -302,7 +302,7 @@ export function TeamPanel({ currentStaff, onToast, onAudit }: TeamPanelProps) {
               <li>ADMIN_WHATSAPP_NUMBER</li>
             </ul>
           </div>
-          <div className="rounded-xl bg-well/60 p-4 space-y-1">
+          <div className="rounded-xl bg-well p-4 space-y-1">
             <p className="font-semibold text-ink">Option 2: CallMeBot (Free Personal Alert)</p>
             <p className="text-muted">Set in Supabase → Edge Function Secrets:</p>
             <ul className="font-mono text-[11px] text-ink-secondary space-y-0.5 pt-1">

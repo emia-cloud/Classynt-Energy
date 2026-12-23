@@ -146,10 +146,10 @@ export function InfoPagesView({
         Back to store
       </button>
 
-      <div className="grid gap-10 lg:grid-cols-[220px_1fr]">
+      <div className="grid w-full max-w-full gap-10 lg:grid-cols-[220px_1fr]">
         {/* Sidebar nav */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="flex gap-1.5 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
+        <aside className="min-w-0 max-w-full lg:sticky lg:top-24 lg:self-start">
+          <div className="flex max-w-full gap-1.5 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
             {INFO_NAV.map((item) => (
               <button
                 key={item.slug}
@@ -177,7 +177,7 @@ export function InfoPagesView({
               <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
                 {settings.pageContents?.about?.headline?.trim() || settings.storyHeadline}
               </h1>
-              <div className="rounded-2xl border border-line bg-well/60 px-5 py-4 text-sm leading-relaxed text-ink">
+              <div className="rounded-2xl border border-line bg-well px-5 py-4 text-sm leading-relaxed text-ink">
                 <p className="font-medium">
                   Formerly known as <span className="text-accent">{settings.formerBrandName}</span>,
                   now <span className="text-accent">{settings.brandName}</span> under{' '}
@@ -212,7 +212,7 @@ export function InfoPagesView({
                 </>
               )}
               <div className="grid gap-4 pt-2 sm:grid-cols-3">
-                <div className="rounded-2xl bg-well p-5">
+                <div className="min-w-0 rounded-2xl bg-well p-5">
                   <ShieldCheck className="h-5 w-5 text-accent" />
                   <h3 className="mt-3 font-display text-base font-semibold text-ink">
                     Our Mission
@@ -223,7 +223,7 @@ export function InfoPagesView({
                     sustainable energy.
                   </p>
                 </div>
-                <div className="rounded-2xl bg-well p-5">
+                <div className="min-w-0 rounded-2xl bg-well p-5">
                   <Truck className="h-5 w-5 text-accent" />
                   <h3 className="mt-3 font-display text-base font-semibold text-ink">
                     Our Vision
@@ -234,7 +234,7 @@ export function InfoPagesView({
                     continent.
                   </p>
                 </div>
-                <div className="rounded-2xl bg-well p-5">
+                <div className="min-w-0 rounded-2xl bg-well p-5">
                   <Building2 className="h-5 w-5 text-accent" />
                   <h3 className="mt-3 font-display text-base font-semibold text-ink">
                     Our Solutions
@@ -271,7 +271,7 @@ export function InfoPagesView({
               <div className="grid gap-4 sm:grid-cols-3">
                 <a
                   href={`mailto:${settings.supportEmail}`}
-                  className="rounded-2xl border border-line bg-well/60 p-4 transition hover:border-line-strong"
+                  className="min-w-0 rounded-2xl border border-line bg-well p-4 transition hover:border-line-strong"
                 >
                   <Mail className="h-5 w-5 text-accent" />
                   <p className="mt-2 text-xs font-semibold text-ink">Email</p>
@@ -281,15 +281,15 @@ export function InfoPagesView({
                   <a
                     href={`https://wa.me/${waDigits}`}
                     target="_blank"
-                    rel="noreferrer"
-                    className="rounded-2xl border border-line bg-well/60 p-4 transition hover:border-line-strong"
+                    rel="noopener noreferrer"
+                    className="min-w-0 rounded-2xl border border-line bg-well p-4 transition hover:border-line-strong"
                   >
                     <MessageCircle className="h-5 w-5 text-accent" />
                     <p className="mt-2 text-xs font-semibold text-ink">WhatsApp</p>
                     <p className="mt-0.5 text-xs text-muted">{settings.whatsappNumber}</p>
                   </a>
                 )}
-                <div className="rounded-2xl border border-line bg-well/60 p-4">
+                <div className="min-w-0 rounded-2xl border border-line bg-well p-4">
                   <MapPin className="h-5 w-5 text-accent" />
                   <p className="mt-2 text-xs font-semibold text-ink">Operations</p>
                   <p className="mt-0.5 text-xs text-muted">{settings.businessAddress}</p>
@@ -297,7 +297,7 @@ export function InfoPagesView({
               </div>
 
               {cDone ? (
-                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center">
+                <div className="rounded-2xl border border-[#86EFAC] bg-[#F0FDF4] p-6 text-center dark:border-[#166534] dark:bg-[#0B2918]">
                   <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600 dark:text-emerald-400" />
                   <h2 className="mt-2 font-display text-lg font-semibold text-ink">
                     Message received
@@ -379,7 +379,7 @@ export function InfoPagesView({
                   </label>
 
                   {cError && (
-                    <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-600 dark:text-rose-400">
+                    <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
                       {cError}
                     </p>
                   )}
@@ -411,7 +411,7 @@ export function InfoPagesView({
               </div>
 
               {qDone ? (
-                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center">
+                <div className="rounded-2xl border border-[#86EFAC] bg-[#F0FDF4] p-6 text-center dark:border-[#166534] dark:bg-[#0B2918]">
                   <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600 dark:text-emerald-400" />
                   <h2 className="mt-2 font-display text-xl font-semibold text-ink">
                     Quote request submitted
@@ -529,7 +529,7 @@ export function InfoPagesView({
                   </label>
 
                   {qError && (
-                    <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-600 dark:text-rose-400">
+                    <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
                       {qError}
                     </p>
                   )}
@@ -572,7 +572,7 @@ export function InfoPagesView({
                             <button
                               type="button"
                               onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-ink transition hover:bg-well/50 cursor-pointer"
+                              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-ink transition hover:bg-well cursor-pointer"
                             >
                               <span>{faq.question}</span>
                               <ChevronDown

@@ -156,12 +156,14 @@ create table if not exists public.products (
   image_url text not null default '',
   gallery_urls jsonb not null default '[]'::jsonb,
   variants jsonb not null default '[]'::jsonb,
+  model_3d_url text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 alter table public.products add column if not exists gallery_urls jsonb not null default '[]'::jsonb;
 alter table public.products add column if not exists variants jsonb not null default '[]'::jsonb;
+alter table public.products add column if not exists model_3d_url text not null default '';
 -- Allow 5th category 'power_banks' on existing installs
 alter table public.products drop constraint if exists products_category_check;
 alter table public.products add constraint products_category_check
@@ -422,6 +424,10 @@ declare
   v_discount_code text;
   v_item record;
 begin
+  if coalesce(auth.role(), '') <> 'service_role' and not public.is_active_staff() then
+    raise exception 'Unauthorized';
+  end if;
+
   select stock_deducted, discount_code into v_already, v_discount_code
   from public.orders where id = p_order_id for update;
 
@@ -430,11 +436,27 @@ begin
   end if;
 
   for v_item in
-    select product_id, quantity from public.order_items where order_id = p_order_id and product_id is not null
+    select product_id, variant_id, quantity from public.order_items where order_id = p_order_id and product_id is not null
   loop
     update public.products
     set stock_quantity = greatest(0, stock_quantity - v_item.quantity)
     where id = v_item.product_id;
+
+    if v_item.variant_id is not null then
+      update public.products p
+      set variants = (
+        select coalesce(jsonb_agg(
+          case
+            when v->>'id' = v_item.variant_id
+            then jsonb_set(v, '{stockQuantity}', to_jsonb(greatest(0, coalesce((v->>'stockQuantity')::int, 0) - v_item.quantity)))
+            else v
+          end
+        ), '[]'::jsonb)
+        from jsonb_array_elements(coalesce(p.variants, '[]'::jsonb)) as v
+      )
+      where p.id = v_item.product_id
+        and jsonb_typeof(p.variants) = 'array';
+    end if;
   end loop;
 
   if v_discount_code is not null and v_discount_code <> '' then
@@ -467,9 +489,25 @@ begin
   end if;
 
   for v_item in
-    select product_id, quantity from public.order_items where order_id = p_order_id and product_id is not null
+    select product_id, variant_id, quantity from public.order_items where order_id = p_order_id and product_id is not null
   loop
     update public.products set stock_quantity = stock_quantity + v_item.quantity where id = v_item.product_id;
+
+    if v_item.variant_id is not null then
+      update public.products p
+      set variants = (
+        select coalesce(jsonb_agg(
+          case
+            when v->>'id' = v_item.variant_id
+            then jsonb_set(v, '{stockQuantity}', to_jsonb(coalesce((v->>'stockQuantity')::int, 0) + v_item.quantity))
+            else v
+          end
+        ), '[]'::jsonb)
+        from jsonb_array_elements(coalesce(p.variants, '[]'::jsonb)) as v
+      )
+      where p.id = v_item.product_id
+        and jsonb_typeof(p.variants) = 'array';
+    end if;
   end loop;
 
   update public.orders set stock_deducted = false where id = p_order_id;
@@ -608,6 +646,7 @@ grant usage on schema public to anon, authenticated, service_role;
 grant all privileges on all tables in schema public to service_role;
 grant all privileges on all sequences in schema public to service_role;
 grant all privileges on all functions in schema public to service_role;
+revoke execute on function public.decrement_order_stock(uuid) from public, anon;
 grant execute on function public.decrement_order_stock(uuid) to service_role, authenticated;
 grant execute on function public.restock_order_items(uuid) to service_role, authenticated;
 grant select on public.store_settings, public.shipping_countries, public.shipping_zone_rates, public.products, public.product_reviews, public.solar_guides, public.faqs to anon, authenticated;
@@ -619,7 +658,7 @@ grant insert, update on public.store_settings to authenticated;
 
 -- Staff policies
 drop policy if exists "staff_read_own_profile" on public.staff_profiles;
-create policy "staff_read_own_profile" on public.staff_profiles for select to authenticated using (id = auth.uid());
+create policy "staff_read_own_profile" on public.staff_profiles for select to authenticated using (id = auth.uid() or public.is_active_admin());
 drop policy if exists "admin_insert_staff" on public.staff_profiles;
 create policy "admin_insert_staff" on public.staff_profiles for insert to authenticated with check (public.is_active_admin());
 drop policy if exists "admin_update_staff" on public.staff_profiles;
@@ -666,21 +705,33 @@ create policy "customer_manage_own_wishlist" on public.customer_wishlist for all
 drop policy if exists "staff_manage_promos" on public.promo_codes;
 create policy "staff_manage_promos" on public.promo_codes for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
--- Orders (customers read own orders; staff reads/updates all)
+-- Orders (customers read own orders; staff reads/inserts/updates all)
 drop policy if exists "staff_read_orders" on public.orders;
 create policy "staff_read_orders" on public.orders for select to authenticated using (public.is_active_staff() or customer_id = auth.uid());
+drop policy if exists "staff_insert_orders" on public.orders;
+create policy "staff_insert_orders" on public.orders for insert to authenticated with check (public.is_active_staff());
 drop policy if exists "staff_update_orders" on public.orders;
 create policy "staff_update_orders" on public.orders for update to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 drop policy if exists "staff_read_order_items" on public.order_items;
 create policy "staff_read_order_items" on public.order_items for select to authenticated using (
   public.is_active_staff() or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
 );
+drop policy if exists "staff_insert_order_items" on public.order_items;
+create policy "staff_insert_order_items" on public.order_items for insert to authenticated with check (public.is_active_staff());
 
 -- Reviews
 drop policy if exists "public_read_approved_reviews" on public.product_reviews;
 create policy "public_read_approved_reviews" on public.product_reviews for select to anon, authenticated using (approved = true or public.is_active_staff());
 drop policy if exists "public_insert_reviews" on public.product_reviews;
-create policy "public_insert_reviews" on public.product_reviews for insert to anon, authenticated with check (rating between 1 and 5);
+create policy "public_insert_reviews" on public.product_reviews for insert to anon, authenticated
+  with check (
+    rating between 1 and 5
+    and verified_purchase = false
+    and length(trim(author_name)) between 1 and 120
+    and author_email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    and length(coalesce(title, '')) <= 140
+    and length(trim(body)) between 1 and 2000
+  );
 drop policy if exists "staff_manage_reviews" on public.product_reviews;
 create policy "staff_manage_reviews" on public.product_reviews for update to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 drop policy if exists "staff_delete_reviews" on public.product_reviews;
@@ -699,17 +750,39 @@ create policy "staff_manage_faqs" on public.faqs for all to authenticated using 
 
 -- Quotes, Claims, Newsletter, Audit Logs
 drop policy if exists "public_submit_quotes" on public.bulk_quotes;
-create policy "public_submit_quotes" on public.bulk_quotes for insert to anon, authenticated with check (true);
+create policy "public_submit_quotes" on public.bulk_quotes for insert to anon, authenticated
+  with check (
+    status = 'new'
+    and staff_notes is null
+    and length(trim(contact_name)) between 1 and 120
+    and length(trim(email)) between 3 and 180
+    and length(trim(phone)) between 5 and 40
+    and length(trim(items_needed)) between 1 and 2000
+  );
 drop policy if exists "staff_manage_quotes" on public.bulk_quotes;
 create policy "staff_manage_quotes" on public.bulk_quotes for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
 drop policy if exists "public_submit_claims" on public.support_claims;
-create policy "public_submit_claims" on public.support_claims for insert to anon, authenticated with check (true);
+create policy "public_submit_claims" on public.support_claims for insert to anon, authenticated
+  with check (
+    status = 'open'
+    and staff_notes is null
+    and length(trim(order_ref)) between 1 and 60
+    and length(trim(customer_name)) between 1 and 120
+    and length(trim(customer_email)) between 3 and 180
+    and length(trim(description)) between 1 and 2000
+    and (photo_url = '' or photo_url ~* '^https?://')
+  );
 drop policy if exists "staff_manage_claims" on public.support_claims;
 create policy "staff_manage_claims" on public.support_claims for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 
 drop policy if exists "public_subscribe_newsletter" on public.newsletter_subscribers;
-create policy "public_subscribe_newsletter" on public.newsletter_subscribers for insert to anon, authenticated with check (true);
+create policy "public_subscribe_newsletter" on public.newsletter_subscribers for insert to anon, authenticated
+  with check (
+    subscribed = true
+    and length(trim(email)) between 5 and 180
+    and email ~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+  );
 drop policy if exists "staff_manage_newsletter" on public.newsletter_subscribers;
 create policy "staff_manage_newsletter" on public.newsletter_subscribers for all to authenticated using (public.is_active_staff()) with check (public.is_active_staff());
 

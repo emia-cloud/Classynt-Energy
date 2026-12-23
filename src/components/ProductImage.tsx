@@ -8,6 +8,8 @@ interface ProductImageProps {
   alt: string;
   className?: string;
   objectPosition?: string;
+  fit?: 'contain' | 'cover';
+  naturalSize?: boolean;
   fallbackLabel?: string;
 }
 
@@ -16,13 +18,17 @@ export function ProductImage({
   alt,
   className = '',
   objectPosition = 'center center',
+  fit = 'contain',
+  naturalSize = false,
   fallbackLabel,
 }: ProductImageProps) {
   const resolvedSrc = resolveMediaUrl(src);
   const [failed, setFailed] = useState(false);
+  const [useDefaultReferrer, setUseDefaultReferrer] = useState(false);
 
   useEffect(() => {
     setFailed(false);
+    setUseDefaultReferrer(false);
   }, [resolvedSrc]);
 
   const canRender = isSafeMediaUrl(resolvedSrc) && !failed;
@@ -30,7 +36,9 @@ export function ProductImage({
   if (!canRender) {
     return (
       <div
-        className={`flex flex-col items-center justify-center gap-2 bg-well text-muted ${className}`}
+        className={`flex flex-col items-center justify-center gap-2 bg-well text-muted ${
+          naturalSize ? 'min-h-[220px] min-w-[240px] px-4 py-8' : ''
+        } ${className}`}
         role="img"
         aria-label={alt}
       >
@@ -46,10 +54,22 @@ export function ProductImage({
     <img
       src={resolvedSrc}
       alt={alt}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      referrerPolicy={useDefaultReferrer ? undefined : 'no-referrer'}
+      onError={() => {
+        if (!useDefaultReferrer && /^https?:\/\//i.test(resolvedSrc)) {
+          setUseDefaultReferrer(true);
+        } else {
+          setFailed(true);
+        }
+      }}
       style={{ objectPosition }}
-      className={`object-cover ${className}`}
+      className={`${
+        naturalSize
+          ? 'block h-auto w-auto max-w-full object-contain'
+          : fit === 'cover'
+            ? 'object-cover'
+            : 'object-contain'
+      } ${className}`}
     />
   );
 }

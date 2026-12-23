@@ -106,7 +106,7 @@ export function CompareBarAndModal({
                             type="button"
                             onClick={() => onRemove(p.id)}
                             aria-label={`Remove ${p.title}`}
-                            className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-surface/90 text-muted hover:text-ink cursor-pointer"
+                            className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-muted hover:text-ink cursor-pointer"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>

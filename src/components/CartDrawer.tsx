@@ -88,7 +88,7 @@ export function CartDrawer({
         </div>
 
         {lines.length > 0 && freeThreshold > 0 && (
-          <div className="border-b border-line bg-well/60 px-6 py-3 text-xs text-ink-secondary">
+          <div className="border-b border-line bg-well px-6 py-3 text-xs text-ink-secondary">
             <p>
               {remainingForFreeNg === 0
                 ? `Unlocked free ${settings.logisticsPartner} delivery in Nigeria.`
@@ -226,7 +226,7 @@ export function CartDrawer({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2.5 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-[#16A34A]/40 bg-[#16A34A]/5 text-xs font-medium text-[#15803D] dark:text-[#4ADE80] transition hover:bg-[#16A34A]/10"
+                className="mt-2.5 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-[#86EFAC] bg-[#F0FDF4] text-xs font-medium text-[#15803D] transition hover:bg-[#DCFCE7] dark:border-[#166534] dark:bg-[#0B2918] dark:text-[#4ADE80] dark:hover:bg-[#143D24]"
               >
                 <MessageCircle className="h-4 w-4" />
                 <span>Share bag on WhatsApp</span>

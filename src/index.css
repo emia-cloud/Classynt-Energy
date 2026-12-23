@@ -36,6 +36,7 @@
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink);
+    overflow-x: hidden;
     overflow-x: clip;
     max-width: 100%;
     transition: background-color 220ms ease, color 220ms ease;
@@ -44,6 +45,7 @@
   body {
     background-color: var(--color-canvas);
     color: var(--color-ink);
+    overflow-x: hidden;
     overflow-x: clip;
     max-width: 100%;
     overscroll-behavior-x: none;

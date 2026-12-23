@@ -113,6 +113,7 @@ export interface Product {
   imageUrl: string;
   galleryUrls: string[];
   variants: ProductVariant[];
+  model3dUrl?: string;
   imagePosition?: string;
   createdAt: string;
   updatedAt: string;

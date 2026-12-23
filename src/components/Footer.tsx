@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
 import type { InfoPageSlug, ProductCategory, StoreSettings } from '../types';
-import { CATEGORY_OPTIONS } from '../lib/format';
+import { CATEGORY_OPTIONS, isSafeExternalUrl } from '../lib/format';
 import { subscribeNewsletter } from '../lib/contentService';
 
 interface FooterProps {
@@ -49,7 +49,7 @@ export function Footer({
     <footer className="border-t border-line bg-surface transition-colors no-print">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
         {/* Newsletter Banner */}
-        <div className="mb-12 flex flex-col gap-5 rounded-3xl border border-line bg-well/60 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mb-12 flex flex-col gap-5 rounded-3xl border border-line bg-well p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-md">
             <p className="font-display text-lg font-semibold text-ink">
               Solar tips &amp; subscriber offers
@@ -126,17 +126,17 @@ export function Footer({
               </select>
             </div>
             <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted">
-              {settings.socialFacebook && (
+              {settings.socialFacebook && isSafeExternalUrl(settings.socialFacebook) && (
                 <a href={settings.socialFacebook} target="_blank" rel="noopener noreferrer" className="hover:text-ink transition-colors">
                   Facebook
                 </a>
               )}
-              {settings.socialInstagram && (
+              {settings.socialInstagram && isSafeExternalUrl(settings.socialInstagram) && (
                 <a href={settings.socialInstagram} target="_blank" rel="noopener noreferrer" className="hover:text-ink transition-colors">
                   Instagram
                 </a>
               )}
-              {settings.socialYoutube && (
+              {settings.socialYoutube && isSafeExternalUrl(settings.socialYoutube) && (
                 <a href={settings.socialYoutube} target="_blank" rel="noopener noreferrer" className="hover:text-ink transition-colors">
                   YouTube
                 </a>

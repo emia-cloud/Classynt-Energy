@@ -1,5 +1,16 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowLeft, Heart, MessageCircle, Minus, Plus, ShieldCheck, Star, Truck } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  ArrowLeft,
+  Box,
+  Heart,
+  Images,
+  MessageCircle,
+  Minus,
+  Plus,
+  ShieldCheck,
+  Star,
+  Truck,
+} from 'lucide-react';
 import type {
   CurrencyCode,
   Product,
@@ -8,16 +19,21 @@ import type {
   StoreSettings,
 } from '../types';
 import { CATEGORY_LABELS, formatDate, formatMoney, getDiscountPercent, isSafeMediaUrl } from '../lib/format';
+import { resolveMediaUrl } from '../lib/media';
 import { submitReview, subscribeNewsletter } from '../lib/contentService';
 import { trackViewContent } from '../lib/analytics';
 import { ProductImage } from '../components/ProductImage';
+
+const Product3DViewer = lazy(() =>
+  import('../components/showroom/Product3DViewer').then((m) => ({ default: m.Product3DViewer })),
+);
 
 type DescriptionBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'list'; items: string[] }
   | { type: 'image'; url: string; alt: string };
 
-const STANDALONE_IMAGE_RE = /^(\/[^\s]+|https?:\/\/[^\s]+\.(?:png|jpe?g|webp|gif|avif)(?:\?[^\s]*)?)$/i;
+const STANDALONE_IMAGE_RE = /^(\/[^\s]+|https?:\/\/[^\s]+\.(?:png|jpe?g|jfif|bmp|webp|gif|avif)(?:\?[^\s]*)?)$/i;
 const MARKDOWN_IMAGE_RE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
 
 function parseDescriptionBlocks(raw: string): DescriptionBlock[] {
@@ -107,6 +123,7 @@ export function ProductDetailView({
   }, [product.imageUrl, product.galleryUrls]);
 
   const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [mediaMode, setMediaMode] = useState<'photos' | '3d'>('photos');
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     product.variants[0]?.id ?? null,
   );
@@ -122,11 +139,15 @@ export function ProductDetailView({
   const [revMessage, setRevMessage] = useState<string | null>(null);
   const [restockEmail, setRestockEmail] = useState('');
   const [restockDone, setRestockDone] = useState(false);
+  const [restockError, setRestockError] = useState<string | null>(null);
 
   useEffect(() => {
     setActiveImgIdx(0);
+    setMediaMode('photos');
     setSelectedVariantId(product.variants[0]?.id ?? null);
     setQuantity(1);
+    setRestockDone(false);
+    setRestockError(null);
     trackViewContent(product, currency);
   }, [product.id]);
 
@@ -225,47 +246,110 @@ export function ProductDetailView({
       </button>
 
       <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-14">
-        {/* Multi-image Gallery Left */}
-        <div className="lg:col-span-7">
+        {/* Multi-image Gallery + Interactive 3D Left */}
+        <div className="min-w-0 lg:col-span-7">
           <div className="lg:sticky lg:top-24 space-y-3">
-            <div className="relative overflow-hidden rounded-3xl bg-well aspect-[4/3]">
-              <ProductImage
-                key={gallery[activeImgIdx]}
-                src={gallery[activeImgIdx] ?? ''}
-                alt={product.title}
-                objectPosition={product.imagePosition}
-                fallbackLabel={product.title}
-                className="h-full w-full animate-fade-rise"
-              />
-              {discountPct && (
-                <span className="absolute left-4 top-4 rounded-full bg-ink px-3 py-1 font-mono text-xs font-semibold text-canvas">
-                  Save {discountPct}%
-                </span>
-              )}
+            <div className="flex justify-center">
+              <div
+                role="tablist"
+                aria-label="Product inspection mode"
+                className="inline-flex items-center rounded-full border border-line bg-surface p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mediaMode === 'photos'}
+                  onClick={() => setMediaMode('photos')}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-colors cursor-pointer ${
+                    mediaMode === 'photos'
+                      ? 'bg-ink text-canvas'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  <Images className="h-3.5 w-3.5" />
+                  <span>Photos ({gallery.filter(Boolean).length})</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mediaMode === '3d'}
+                  onClick={() => setMediaMode('3d')}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-colors cursor-pointer ${
+                    mediaMode === '3d'
+                      ? 'bg-ink text-canvas'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" />
+                  <span>{product.model3dUrl?.trim() ? '3D Model' : '3D View'}</span>
+                </button>
+              </div>
             </div>
 
-            {gallery.length > 1 && (
-              <div className="flex gap-3 overflow-x-auto pb-1">
-                {gallery.map((img, idx) => (
-                  <button
-                    key={`${img}-${idx}`}
-                    type="button"
-                    onClick={() => setActiveImgIdx(idx)}
-                    aria-label={`View image ${idx + 1}`}
-                    className={`h-20 w-24 shrink-0 overflow-hidden rounded-2xl border-2 transition-all cursor-pointer ${
-                      idx === activeImgIdx ? 'border-ink opacity-100' : 'border-transparent opacity-65 hover:opacity-100'
-                    }`}
-                  >
-                    <ProductImage src={img} alt={`${product.title} ${idx + 1}`} className="h-full w-full" />
-                  </button>
-                ))}
-              </div>
+            {mediaMode === '3d' ? (
+              <Suspense
+                fallback={
+                  <div className="flex h-[440px] items-center justify-center rounded-3xl border border-line bg-well text-sm text-muted">
+                    Loading interactive 3D studio...
+                  </div>
+                }
+              >
+                <Product3DViewer product={product} activeVariantId={selectedVariantId} />
+              </Suspense>
+            ) : (
+              <>
+                <div className="flex justify-center">
+                  <div className="relative inline-flex w-fit max-w-full items-center justify-center overflow-hidden rounded-3xl bg-well">
+                    <ProductImage
+                      key={gallery[activeImgIdx]}
+                      src={gallery[activeImgIdx] ?? ''}
+                      alt={product.title}
+                      naturalSize
+                      objectPosition={product.imagePosition}
+                      fallbackLabel={product.title}
+                      className="max-h-[540px] animate-fade-rise"
+                    />
+                    {discountPct && (
+                      <span className="absolute left-3.5 top-3.5 rounded-full bg-ink px-3 py-1 font-mono text-xs font-semibold text-canvas shadow-sm">
+                        Save {discountPct}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {gallery.length > 1 && (
+                  <div className="overflow-x-auto pb-1">
+                    <div className="mx-auto flex w-fit gap-3">
+                      {gallery.map((img, idx) => (
+                        <button
+                          key={`${img}-${idx}`}
+                          type="button"
+                          onClick={() => setActiveImgIdx(idx)}
+                          aria-label={`View image ${idx + 1}`}
+                          className={`flex h-20 w-fit shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 bg-well transition-all cursor-pointer ${
+                            idx === activeImgIdx
+                              ? 'border-ink opacity-100'
+                              : 'border-transparent opacity-65 hover:opacity-100'
+                          }`}
+                        >
+                          <ProductImage
+                            src={img}
+                            alt={`${product.title} ${idx + 1}`}
+                            naturalSize
+                            className="max-h-20"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
 
         {/* Purchase Module Right */}
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <div className="lg:sticky lg:top-24">
             <div className="flex items-center justify-between gap-2 text-xs text-muted">
               <div className="flex items-center gap-2">
@@ -403,7 +487,7 @@ export function ProductDetailView({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[#16A34A]/40 bg-[#16A34A]/5 text-xs font-medium text-[#15803D] dark:text-[#4ADE80] transition-colors hover:bg-[#16A34A]/10"
+                className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[#86EFAC] bg-[#F0FDF4] text-xs font-medium text-[#15803D] transition-colors hover:bg-[#DCFCE7] dark:border-[#166534] dark:bg-[#0B2918] dark:text-[#4ADE80] dark:hover:bg-[#143D24]"
               >
                 <MessageCircle className="h-4 w-4" />
                 <span>Ask about this product on WhatsApp</span>
@@ -411,7 +495,7 @@ export function ProductDetailView({
             )}
 
             {isOutOfStock && (
-              <div className="mt-4 rounded-2xl border border-line bg-well/60 p-4">
+              <div className="mt-4 rounded-2xl border border-line bg-well p-4">
                 <p className="text-xs font-semibold text-ink">Notify me when back in stock</p>
                 {restockDone ? (
                   <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
@@ -422,30 +506,40 @@ export function ProductDetailView({
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (!restockEmail.trim()) return;
+                      setRestockError(null);
                       try {
                         await subscribeNewsletter(restockEmail.trim(), `restock:${product.sku}`);
                         setRestockDone(true);
                         setRestockEmail('');
-                      } catch {
-                        // ignore errors cleanly
+                      } catch (err) {
+                        setRestockError(
+                          err instanceof Error ? err.message : 'Unable to save alert right now.',
+                        );
                       }
                     }}
-                    className="mt-2 flex gap-2"
+                    className="mt-2 space-y-2"
                   >
-                    <input
-                      type="email"
-                      required
-                      value={restockEmail}
-                      onChange={(e) => setRestockEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="min-h-[38px] flex-1 rounded-full border border-line bg-surface px-3.5 text-xs text-ink"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[38px] rounded-full bg-ink px-4 text-xs font-medium text-canvas cursor-pointer"
-                    >
-                      Notify me
-                    </button>
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        required
+                        value={restockEmail}
+                        onChange={(e) => setRestockEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="min-h-[38px] min-w-0 flex-1 rounded-full border border-line bg-surface px-3.5 text-xs text-ink"
+                      />
+                      <button
+                        type="submit"
+                        className="min-h-[38px] shrink-0 rounded-full bg-ink px-4 text-xs font-medium text-canvas cursor-pointer"
+                      >
+                        Notify me
+                      </button>
+                    </div>
+                    {restockError && (
+                      <p role="alert" className="text-xs text-[#B91C1C] dark:text-[#FCA5A5]">
+                        {restockError}
+                      </p>
+                    )}
                   </form>
                 )}
               </div>
@@ -509,12 +603,12 @@ export function ProductDetailView({
               {descriptionBlocks.map((block, idx) => {
                 if (block.type === 'image') {
                   return (
-                    <figure key={`desc-img-${idx}`} className="overflow-hidden rounded-3xl border border-line bg-well">
+                    <figure key={`desc-img-${idx}`} className="w-fit max-w-full overflow-hidden rounded-3xl border border-line bg-well">
                       <img
-                        src={block.url}
+                        src={resolveMediaUrl(block.url)}
                         alt={block.alt}
                         loading="lazy"
-                        className="h-auto w-full object-cover"
+                        className="block h-auto max-h-[760px] w-auto max-w-full object-contain"
                       />
                       {block.alt && block.alt !== 'Product highlight' && (
                         <figcaption className="px-4 py-2.5 text-xs text-muted">
@@ -547,17 +641,20 @@ export function ProductDetailView({
                 className="grid grid-cols-1 items-center gap-6 overflow-hidden rounded-3xl border border-line bg-surface p-4 sm:gap-10 sm:p-6 lg:grid-cols-12"
               >
                 <div
-                  className={`min-w-0 overflow-hidden rounded-2xl bg-well aspect-[4/3] lg:col-span-6 ${
+                  className={`flex min-w-0 justify-center lg:col-span-6 ${
                     idx % 2 === 1 ? 'lg:order-2' : ''
                   }`}
                 >
-                  <ProductImage
-                    src={highlight.img}
-                    alt={`${product.title} visual highlight ${idx + 1}`}
-                    objectPosition={product.imagePosition}
-                    fallbackLabel={product.title}
-                    className="h-full w-full"
-                  />
+                  <div className="w-fit max-w-full overflow-hidden rounded-2xl bg-well">
+                    <ProductImage
+                      src={highlight.img}
+                      alt={`${product.title} visual highlight ${idx + 1}`}
+                      naturalSize
+                      objectPosition={product.imagePosition}
+                      fallbackLabel={product.title}
+                      className="max-h-[460px]"
+                    />
+                  </div>
                 </div>
                 <div
                   className={`min-w-0 space-y-3 px-1 sm:px-3 lg:col-span-6 ${
@@ -593,7 +690,7 @@ export function ProductDetailView({
       {/* Customer Reviews Section */}
       <section id="reviews" className="mt-20 border-t border-line pt-12">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <h2 className="font-display text-xl font-semibold text-ink">
               Customer Reviews ({productReviews.length})
             </h2>
@@ -638,7 +735,7 @@ export function ProductDetailView({
             )}
           </div>
 
-          <div className="lg:col-span-5">
+          <div className="min-w-0 lg:col-span-5">
             <form
               onSubmit={handleReviewSubmit}
               className="rounded-2xl border border-line bg-surface p-6 space-y-4"
@@ -722,14 +819,17 @@ export function ProductDetailView({
                 onClick={() => onOpenProduct(item.slug)}
                 className="group flex flex-col text-left cursor-pointer"
               >
-                <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-well">
-                  <ProductImage
-                    src={item.imageUrl}
-                    alt={item.title}
-                    objectPosition={item.imagePosition}
-                    fallbackLabel={item.title}
-                    className="h-full w-full transition-transform duration-300 group-hover:scale-[1.04]"
-                  />
+                <div className="flex h-[240px] w-full items-center justify-center">
+                  <div className="w-fit max-w-full overflow-hidden rounded-2xl bg-well">
+                    <ProductImage
+                      src={item.imageUrl}
+                      alt={item.title}
+                      naturalSize
+                      objectPosition={item.imagePosition}
+                      fallbackLabel={item.title}
+                      className="max-h-[240px] transition-transform duration-300 group-hover:scale-[1.04]"
+                    />
+                  </div>
                 </div>
                 <p className="mt-3 text-sm font-semibold text-ink">{item.title}</p>
                 <p className="mt-0.5 font-mono text-xs text-muted tabular-nums">

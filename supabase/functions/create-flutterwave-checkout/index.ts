@@ -5,12 +5,26 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const allowedOrigin = Deno.env.get("STORE_SITE_URL") ?? "*";
-const corsHeaders = {
-  "Access-Control-Allow-Origin": allowedOrigin,
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+function getCorsHeaders(req: Request) {
+  const configured = (Deno.env.get("STORE_SITE_URL") ?? "https://energy.classynt.com")
+    .split(",")
+    .map((s) => s.trim().replace(/\/$/, ""))
+    .filter(Boolean);
+  const reqOrigin = (req.headers.get("Origin") ?? "").replace(/\/$/, "");
+  const allowed =
+    reqOrigin &&
+    (configured.includes(reqOrigin) ||
+      reqOrigin === "http://localhost:3000" ||
+      reqOrigin === "http://127.0.0.1:3000")
+      ? reqOrigin
+      : configured[0] || "https://energy.classynt.com";
+  return {
+    "Access-Control-Allow-Origin": allowed,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
 
 interface CartItemInput {
   productId: string;
@@ -40,6 +54,7 @@ interface CheckoutPayload {
 }
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -52,30 +67,65 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const flwSecretKey = Deno.env.get("FLUTTERWAVE_SECRET_KEY");
-    const siteUrl = (Deno.env.get("STORE_SITE_URL") ?? "https://energy.classynt.com").replace(/\/$/, "");
+    const siteUrl = (Deno.env.get("STORE_SITE_URL") ?? "https://energy.classynt.com")
+      .split(",")[0]
+      .trim()
+      .replace(/\/$/, "");
 
     const body = (await req.json()) as CheckoutPayload;
-    if (!body.items?.length || body.items.length > 50) {
+    if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50) {
       return new Response(JSON.stringify({ error: "Cart is empty or invalid." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
+    const cleanName = String(body.customerName ?? "").trim().slice(0, 120);
+    const cleanEmail = String(body.customerEmail ?? "").trim().toLowerCase().slice(0, 180);
+    const cleanPhone = String(body.customerPhone ?? "").trim().slice(0, 30);
+    const cleanAddress = String(body.deliveryAddress ?? "").trim().slice(0, 300);
+    const cleanCountry = String(body.countryCode ?? "").trim().toUpperCase().slice(0, 2);
+    const cleanRegion = String(body.stateRegion ?? "").trim().slice(0, 80);
+
     if (
-      !body.customerName?.trim() ||
-      !body.customerEmail?.trim() ||
-      !body.customerPhone?.trim() ||
-      !body.deliveryAddress?.trim() ||
-      !body.countryCode?.trim() ||
-      !body.stateRegion?.trim()
+      !cleanName ||
+      !cleanEmail ||
+      !cleanPhone ||
+      !cleanAddress ||
+      !cleanCountry ||
+      !cleanRegion
     ) {
       return new Response(JSON.stringify({ error: "All required delivery fields must be completed." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return new Response(JSON.stringify({ error: "Please enter a valid email address." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Derive customer_id strictly from a verified JWT if signed in (never trust client body.customerId)
+    let verifiedCustomerId: string | null = null;
+    const authHeader = req.headers.get("Authorization") ?? "";
+    if (authHeader.startsWith("Bearer ") && anonKey) {
+      try {
+        const userClient = createClient(supabaseUrl, anonKey, {
+          global: { headers: { Authorization: authHeader } },
+        });
+        const { data: authData } = await userClient.auth.getUser();
+        if (authData?.user?.id) {
+          verifiedCustomerId = authData.user.id;
+        }
+      } catch {
+        verifiedCustomerId = null;
+      }
     }
 
     const supabase = createClient(supabaseUrl, serviceRoleKey);
@@ -87,7 +137,7 @@ serve(async (req) => {
         supabase
           .from("shipping_countries")
           .select("*")
-          .eq("iso_code", body.countryCode.toUpperCase())
+          .eq("iso_code", cleanCountry)
           .eq("active", true)
           .maybeSingle(),
       ]);
@@ -104,10 +154,11 @@ serve(async (req) => {
     };
 
     if (countryErr || !country) {
+      if (countryErr) console.error("shipping_countries lookup error:", countryErr.message);
       return new Response(
         JSON.stringify({
           error: countryErr
-            ? `Shipping lookup error: ${countryErr.message}`
+            ? "Unable to verify shipping options right now. Please try again."
             : "Selected delivery country is not active.",
         }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -165,12 +216,21 @@ serve(async (req) => {
       }
 
       const variants = Array.isArray(product.variants) ? product.variants : [];
-      const selectedVariant = item.variantId
-        ? variants.find((v: Record<string, unknown>) => String(v.id) === String(item.variantId))
-        : null;
+      let selectedVariant: Record<string, unknown> | null = null;
+      if (item.variantId) {
+        selectedVariant =
+          variants.find((v: Record<string, unknown>) => String(v.id) === String(item.variantId)) ??
+          null;
+        if (!selectedVariant) {
+          return new Response(
+            JSON.stringify({ error: `Selected option for ${product.title} is unavailable.` }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      }
 
       const availableStock = selectedVariant
-        ? Number(selectedVariant.stockQuantity ?? product.stock_quantity)
+        ? Number(selectedVariant.stockQuantity ?? 0)
         : Number(product.stock_quantity);
       if (availableStock < qty) {
         return new Response(
@@ -254,9 +314,22 @@ serve(async (req) => {
     const totalNgn = discountedSubtotal + shippingFeeNgn + taxNgn;
 
     const currencyPaid: "NGN" | "GHS" = body.currency === "GHS" ? "GHS" : "NGN";
-    const exchangeRate = currencyPaid === "GHS" ? Number(safeSettings.ngn_to_ghs_rate) : 1;
+    const rawRate = Number(safeSettings.ngn_to_ghs_rate);
+    const exchangeRate =
+      currencyPaid === "GHS"
+        ? Number.isFinite(rawRate) && rawRate > 0
+          ? rawRate
+          : 0.0098
+        : 1;
     const totalCharged =
       currencyPaid === "GHS" ? Math.round(totalNgn * exchangeRate * 100) / 100 : Math.round(totalNgn);
+
+    if (paymentMethod === "flutterwave" && totalCharged <= 0) {
+      return new Response(JSON.stringify({ error: "Order total must be greater than zero." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const randomSuffix = crypto.randomUUID().slice(0, 6).toUpperCase();
     const orderRef = `CE-${randomSuffix}`;
@@ -266,19 +339,19 @@ serve(async (req) => {
       .from("orders")
       .insert({
         order_ref: orderRef,
-        customer_id: body.customerId ?? null,
-        customer_name: body.customerName.trim(),
-        customer_email: body.customerEmail.trim().toLowerCase(),
-        customer_phone: body.customerPhone.trim(),
-        recipient_name: body.recipientName?.trim() || null,
+        customer_id: verifiedCustomerId,
+        customer_name: cleanName,
+        customer_email: cleanEmail,
+        customer_phone: cleanPhone,
+        recipient_name: body.recipientName?.trim().slice(0, 120) || null,
         country_code: country.iso_code,
-        state_region: body.stateRegion.trim(),
-        lga_district: body.lgaDistrict?.trim() || null,
-        digital_address: body.digitalAddress?.trim().toUpperCase() || null,
-        postal_code: body.postalCode?.trim() || null,
-        delivery_address: body.deliveryAddress.trim(),
-        landmark: body.landmark?.trim() || null,
-        delivery_notes: body.deliveryNotes?.trim() || null,
+        state_region: cleanRegion,
+        lga_district: body.lgaDistrict?.trim().slice(0, 80) || null,
+        digital_address: body.digitalAddress?.trim().toUpperCase().slice(0, 40) || null,
+        postal_code: body.postalCode?.trim().slice(0, 20) || null,
+        delivery_address: cleanAddress,
+        landmark: body.landmark?.trim().slice(0, 200) || null,
+        delivery_notes: body.deliveryNotes?.trim().slice(0, 500) || null,
         currency_paid: currencyPaid,
         exchange_rate_used: exchangeRate,
         subtotal_ngn: subtotalNgn,
@@ -309,7 +382,10 @@ serve(async (req) => {
         order_id: createdOrder.id,
       })),
     );
-    if (itemsErr) throw new Error(`Could not record order items: ${itemsErr.message}`);
+    if (itemsErr) {
+      await supabase.from("orders").delete().eq("id", createdOrder.id);
+      throw new Error(`Could not record order items: ${itemsErr.message}`);
+    }
 
     // If bank transfer, return confirmation details directly (staff verifies & marks paid)
     if (paymentMethod === "bank_transfer") {
@@ -356,6 +432,7 @@ serve(async (req) => {
 
     const flwData = await flwResponse.json();
     if (!flwResponse.ok || flwData.status !== "success" || !flwData.data?.link) {
+      await supabase.from("orders").delete().eq("id", createdOrder.id);
       throw new Error(flwData?.message ?? "Flutterwave initialization failed.");
     }
 
@@ -371,8 +448,9 @@ serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err) {
+    console.error("create-flutterwave-checkout error:", err);
     return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : "Checkout failed." }),
+      JSON.stringify({ error: "Unable to start checkout right now. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

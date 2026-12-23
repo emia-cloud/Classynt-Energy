@@ -160,7 +160,7 @@ export function AccountView({
         </button>
 
         <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-12">
-          <div className="rounded-3xl border border-line bg-surface p-8 lg:col-span-5">
+          <div className="min-w-0 rounded-3xl border border-line bg-surface p-6 sm:p-8 lg:col-span-5">
             <h1 className="font-display text-2xl font-semibold text-ink">
               {mode === 'login' ? 'Sign in' : 'Create account'}
             </h1>
@@ -170,12 +170,12 @@ export function AccountView({
 
             <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
               {authError && (
-                <p className="rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
+                <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
                   {authError}
                 </p>
               )}
               {authNotice && (
-                <p className="rounded-xl border border-[#15803D]/30 bg-[#F0FDF4] px-3.5 py-2.5 text-xs text-[#15803D]">
+                <p className="rounded-xl border border-[#86EFAC] bg-[#F0FDF4] px-3.5 py-2.5 text-xs text-[#15803D] dark:border-[#166534] dark:bg-[#0B2918] dark:text-[#4ADE80]">
                   {authNotice}
                 </p>
               )}
@@ -244,7 +244,7 @@ export function AccountView({
           </div>
 
           {/* Guest Wishlist visible even before login */}
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <h2 className="font-display text-lg font-semibold text-ink">
               Saved Wishlist ({wishlistProducts.length})
             </h2>
@@ -323,7 +323,7 @@ export function AccountView({
         </button>
       </div>
 
-      <div className="mt-6 flex gap-2 overflow-x-auto pb-1">
+      <div className="mt-6 flex max-w-full min-w-0 gap-2 overflow-x-auto pb-1">
         {(
           [
             { id: 'orders', label: `Orders (${orders.length})`, icon: Package },

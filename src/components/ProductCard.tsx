@@ -40,45 +40,48 @@ export function ProductCard({
 
   return (
     <article className="group flex h-full flex-col transition-transform duration-300 hover:-translate-y-1">
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-well">
-        <button
-          type="button"
-          onClick={() => onOpenProduct(product.slug)}
-          className="h-full w-full text-left cursor-pointer block"
-          aria-label={`View ${product.title}`}
-        >
-          <ProductImage
-            src={product.imageUrl}
-            alt={product.title}
-            objectPosition={product.imagePosition}
-            fallbackLabel={product.title}
-            className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.05]"
-          />
-        </button>
-
-        {discountPct && (
-          <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-ink px-2.5 py-1 font-mono text-[11px] font-semibold text-canvas shadow-sm">
-            -{discountPct}%
-          </span>
-        )}
-
-        {onToggleWishlist && (
+      <div className="relative flex h-[265px] w-full items-center justify-center sm:h-[245px] lg:h-[265px]">
+        <div className="relative inline-flex max-h-full max-w-full items-center justify-center overflow-hidden rounded-2xl bg-well">
           <button
             type="button"
-            onClick={handleHeart}
-            aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-            className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface transition-colors hover:border-ink cursor-pointer ${
-              popping ? 'animate-heart-pop' : ''
-            }`}
+            onClick={() => onOpenProduct(product.slug)}
+            className="block text-left cursor-pointer"
+            aria-label={`View ${product.title}`}
           >
-            <Heart
-              className={`h-4 w-4 transition-colors ${
-                wishlisted ? 'fill-[#E11D48] text-[#E11D48]' : 'text-ink-secondary'
-              }`}
-              strokeWidth={1.75}
+            <ProductImage
+              src={product.imageUrl}
+              alt={product.title}
+              naturalSize
+              objectPosition={product.imagePosition}
+              fallbackLabel={product.title}
+              className="max-h-[265px] sm:max-h-[245px] lg:max-h-[265px] transition-transform duration-500 ease-out group-hover:scale-[1.04]"
             />
           </button>
-        )}
+
+          {discountPct && (
+            <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-ink px-2.5 py-1 font-mono text-[11px] font-semibold text-canvas shadow-sm">
+              -{discountPct}%
+            </span>
+          )}
+
+          {onToggleWishlist && (
+            <button
+              type="button"
+              onClick={handleHeart}
+              aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+              className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface transition-colors hover:border-ink cursor-pointer ${
+                popping ? 'animate-heart-pop' : ''
+              }`}
+            >
+              <Heart
+                className={`h-4 w-4 transition-colors ${
+                  wishlisted ? 'fill-[#E11D48] text-[#E11D48]' : 'text-ink-secondary'
+                }`}
+                strokeWidth={1.75}
+              />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-1 flex-col pt-4">

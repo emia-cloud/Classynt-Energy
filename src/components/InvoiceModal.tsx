@@ -87,31 +87,33 @@ export function InvoiceModal({ order, settings, onClose }: InvoiceModalProps) {
             </div>
           </div>
 
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E4E6E3] text-[#5C6268]">
-              <tr>
-                <th className="py-2">Item</th>
-                <th className="py-2">SKU</th>
-                <th className="py-2 text-right">Qty</th>
-                <th className="py-2 text-right">Unit (NGN)</th>
-                <th className="py-2 text-right">Total (NGN)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E4E6E3]">
-              {order.items.map((item, i) => (
-                <tr key={i}>
-                  <td className="py-2.5 font-medium">
-                    {item.productTitle}
-                    {item.variantLabel ? ` — ${item.variantLabel}` : ''}
-                  </td>
-                  <td className="py-2.5 font-mono text-[#5C6268]">{item.productSku}</td>
-                  <td className="py-2.5 text-right font-mono">{item.quantity}</td>
-                  <td className="py-2.5 text-right font-mono">{formatRawCurrency(item.unitPriceNgn, 'NGN')}</td>
-                  <td className="py-2.5 text-right font-mono">{formatRawCurrency(item.lineTotalNgn, 'NGN')}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[460px] text-left text-xs">
+              <thead className="border-b border-[#E4E6E3] text-[#5C6268]">
+                <tr>
+                  <th className="py-2">Item</th>
+                  <th className="py-2">SKU</th>
+                  <th className="py-2 text-right">Qty</th>
+                  <th className="py-2 text-right">Unit (NGN)</th>
+                  <th className="py-2 text-right">Total (NGN)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#E4E6E3]">
+                {order.items.map((item, i) => (
+                  <tr key={i}>
+                    <td className="py-2.5 font-medium">
+                      {item.productTitle}
+                      {item.variantLabel ? ` — ${item.variantLabel}` : ''}
+                    </td>
+                    <td className="py-2.5 font-mono text-[#5C6268]">{item.productSku}</td>
+                    <td className="py-2.5 text-right font-mono">{item.quantity}</td>
+                    <td className="py-2.5 text-right font-mono">{formatRawCurrency(item.unitPriceNgn, 'NGN')}</td>
+                    <td className="py-2.5 text-right font-mono">{formatRawCurrency(item.lineTotalNgn, 'NGN')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <div className="ml-auto max-w-xs space-y-1.5 border-t border-[#E4E6E3] pt-3 text-xs">
             <div className="flex justify-between"><span className="text-[#5C6268]">Subtotal</span><span className="font-mono">{formatRawCurrency(order.subtotalNgn, 'NGN')}</span></div>

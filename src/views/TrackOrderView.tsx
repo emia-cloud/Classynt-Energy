@@ -106,7 +106,7 @@ export function TrackOrderView({ settings, onBack }: TrackOrderViewProps) {
         onSubmit={handleSubmit}
         className="mt-8 grid grid-cols-1 gap-4 rounded-2xl border border-line bg-surface p-6 sm:grid-cols-12"
       >
-        <div className="sm:col-span-4">
+        <div className="min-w-0 sm:col-span-4">
           <label htmlFor="track-ref" className="block text-xs font-medium text-ink-secondary">
             Order reference
           </label>
@@ -121,7 +121,7 @@ export function TrackOrderView({ settings, onBack }: TrackOrderViewProps) {
           />
         </div>
 
-        <div className="sm:col-span-5">
+        <div className="min-w-0 sm:col-span-5">
           <label htmlFor="track-email" className="block text-xs font-medium text-ink-secondary">
             Checkout email
           </label>
@@ -136,7 +136,7 @@ export function TrackOrderView({ settings, onBack }: TrackOrderViewProps) {
           />
         </div>
 
-        <div className="flex items-end sm:col-span-3">
+        <div className="flex min-w-0 items-end sm:col-span-3">
           <button
             type="submit"
             disabled={loading}
@@ -149,12 +149,12 @@ export function TrackOrderView({ settings, onBack }: TrackOrderViewProps) {
       </form>
 
       {error && (
-        <p role="alert" className="mt-5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
+        <p role="alert" className="mt-5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
           {error}
         </p>
       )}
       {claimDone && (
-        <p role="status" className="mt-5 rounded-xl border border-[#15803D]/30 bg-[#F0FDF4] px-4 py-3 text-sm text-[#15803D] dark:bg-[#052e16] dark:text-[#4ADE80]">
+        <p role="status" className="mt-5 rounded-xl border border-[#86EFAC] bg-[#F0FDF4] px-4 py-3 text-sm text-[#15803D] dark:border-[#166534] dark:bg-[#0B2918] dark:text-[#4ADE80]">
           {claimDone}
         </p>
       )}
@@ -209,7 +209,7 @@ export function TrackOrderView({ settings, onBack }: TrackOrderViewProps) {
             </div>
           )}
 
-          <div className="mt-6 flex items-start gap-3 rounded-xl bg-well/60 p-4 text-sm">
+          <div className="mt-6 flex items-start gap-3 rounded-xl bg-well p-4 text-sm">
             <Truck className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
             <div>
               <p className="font-medium text-ink">{result.carrierName}</p>
@@ -261,7 +261,7 @@ export function TrackOrderView({ settings, onBack }: TrackOrderViewProps) {
                 Need to cancel, return, or report a damaged item? Open a request →
               </button>
             ) : (
-              <form onSubmit={handleClaimSubmit} className="space-y-3 rounded-xl bg-well/50 p-4">
+              <form onSubmit={handleClaimSubmit} className="space-y-3 rounded-xl bg-well p-4">
                 <p className="text-xs font-semibold text-ink">
                   Order Request ({result.orderRef})
                 </p>

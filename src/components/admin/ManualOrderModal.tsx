@@ -87,7 +87,7 @@ export function ManualOrderModal({ products, settings, onClose, onCreated }: Man
         </div>
 
         {error && (
-          <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600">
+          <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
             {error}
           </p>
         )}

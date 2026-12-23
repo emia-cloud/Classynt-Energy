@@ -112,6 +112,7 @@ export function mapProductRow(row: Record<string, unknown>): Product {
     imageUrl,
     galleryUrls: rawGallery.length > 0 ? rawGallery : imageUrl ? [imageUrl] : [],
     variants: rawVariants,
+    model3dUrl: typeof row.model_3d_url === 'string' ? row.model_3d_url : '',
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
@@ -422,8 +423,10 @@ export async function saveProduct(
   const mainImg = productInput.imageUrl.trim() || galleryUrls[0] || '';
   const cleanVariants: ProductVariant[] = (productInput.variants ?? []).filter((v) => v.label.trim());
 
+  const cleanModelUrl = (productInput.model3dUrl ?? '').trim();
+
   if (isSupabaseConfigured && supabase) {
-    const payload = {
+    const payload: Record<string, unknown> = {
       slug: cleanSlug,
       sku: productInput.sku.trim().toUpperCase(),
       title: productInput.title.trim(),
@@ -442,13 +445,20 @@ export async function saveProduct(
       image_url: mainImg,
       gallery_urls: galleryUrls,
       variants: cleanVariants,
+      model_3d_url: cleanModelUrl,
     };
 
-    const query = productInput.id
-      ? supabase.from('products').update(payload).eq('id', productInput.id).select().single()
-      : supabase.from('products').insert(payload).select().single();
+    const runSave = (body: Record<string, unknown>) =>
+      productInput.id
+        ? supabase!.from('products').update(body).eq('id', productInput.id).select().single()
+        : supabase!.from('products').insert(body).select().single();
 
-    const { data, error } = await query;
+    let { data, error } = await runSave(payload);
+    if (error && /model_3d_url/i.test(error.message)) {
+      const retryPayload = { ...payload };
+      delete retryPayload.model_3d_url;
+      ({ data, error } = await runSave(retryPayload));
+    }
     if (error) throw error;
     return mapProductRow(data as Record<string, unknown>);
   }
@@ -465,6 +475,7 @@ export async function saveProduct(
       imageUrl: mainImg,
       galleryUrls,
       variants: cleanVariants,
+      model3dUrl: cleanModelUrl,
       updatedAt: now,
       createdAt: list.find((p) => p.id === productInput.id)?.createdAt ?? now,
     };
@@ -483,6 +494,7 @@ export async function saveProduct(
     imageUrl: mainImg,
     galleryUrls,
     variants: cleanVariants,
+    model3dUrl: cleanModelUrl,
     createdAt: now,
     updatedAt: now,
   };
@@ -503,7 +515,45 @@ export async function deleteProduct(productId: string): Promise<void> {
   );
 }
 
+const ALLOWED_IMAGE_TYPES: Record<string, { ext: string; mime: string }> = {
+  'image/jpeg': { ext: 'jpg', mime: 'image/jpeg' },
+  'image/jpg': { ext: 'jpg', mime: 'image/jpeg' },
+  'image/pjpeg': { ext: 'jpg', mime: 'image/jpeg' },
+  'image/jfif': { ext: 'jpg', mime: 'image/jpeg' },
+  'image/png': { ext: 'png', mime: 'image/png' },
+  'image/webp': { ext: 'webp', mime: 'image/webp' },
+  'image/avif': { ext: 'avif', mime: 'image/avif' },
+};
+
+function resolveImageFormat(file: File): { ext: string; mime: string } | null {
+  const byMime = ALLOWED_IMAGE_TYPES[file.type.toLowerCase()];
+  if (byMime) return byMime;
+  const extMatch = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+  switch (extMatch) {
+    case 'jpg':
+    case 'jpeg':
+    case 'jfif':
+      return { ext: 'jpg', mime: 'image/jpeg' };
+    case 'png':
+      return { ext: 'png', mime: 'image/png' };
+    case 'webp':
+      return { ext: 'webp', mime: 'image/webp' };
+    case 'avif':
+      return { ext: 'avif', mime: 'image/avif' };
+    default:
+      return null;
+  }
+}
+
 export async function uploadProductImage(file: File): Promise<string> {
+  const format = resolveImageFormat(file);
+  if (!format) {
+    throw new Error('Please upload a JPG, PNG, WebP, or AVIF image.');
+  }
+  if (file.size > 6 * 1024 * 1024) {
+    throw new Error('Image must be 6 MB or smaller.');
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -513,12 +563,49 @@ export async function uploadProductImage(file: File): Promise<string> {
     });
   }
 
-  const safeExt = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'jpg';
-  const filePath = `catalog/${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${safeExt}`;
+  const filePath = `catalog/${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${format.ext}`;
 
   const { error } = await supabase.storage
     .from('product-images')
-    .upload(filePath, file, { upsert: false });
+    .upload(filePath, file, { upsert: false, contentType: format.mime });
+  if (error) throw error;
+
+  const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
+export async function uploadProductModel3d(file: File): Promise<string> {
+  const lower = file.name.toLowerCase();
+  const isGlb = lower.endsWith('.glb');
+  const isGltf = lower.endsWith('.gltf');
+  if (!isGlb && !isGltf) {
+    throw new Error('Please upload a .glb or .gltf 3D model file.');
+  }
+  const maxBytes = isSupabaseConfigured && supabase ? 20 * 1024 * 1024 : 3.5 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error(
+      isSupabaseConfigured && supabase
+        ? '3D model must be 20 MB or smaller.'
+        : 'Preview upload must be 3.5 MB or smaller (or paste an https:// .glb URL).',
+    );
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Could not read selected 3D model file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const ext = isGlb ? 'glb' : 'gltf';
+  const contentType = isGlb ? 'model/gltf-binary' : 'model/gltf+json';
+  const filePath = `models-3d/${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from('product-images')
+    .upload(filePath, file, { upsert: false, contentType });
   if (error) throw error;
 
   const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
@@ -1049,10 +1136,20 @@ export async function submitCheckout(
   if (!isTransfer) {
     const curProducts = readLocal<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS);
     const updatedProducts = curProducts.map((p) => {
-      const orderedQty = orderItems
-        .filter((oi) => oi.productId === p.id)
-        .reduce((acc, oi) => acc + oi.quantity, 0);
-      return orderedQty > 0 ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - orderedQty) } : p;
+      const prodItems = orderItems.filter((oi) => oi.productId === p.id);
+      if (prodItems.length === 0) return p;
+      const orderedQty = prodItems.reduce((acc, oi) => acc + oi.quantity, 0);
+      const updatedVariants = p.variants.map((v) => {
+        const varQty = prodItems
+          .filter((oi) => oi.variantId === v.id)
+          .reduce((acc, oi) => acc + oi.quantity, 0);
+        return varQty > 0 ? { ...v, stockQuantity: Math.max(0, v.stockQuantity - varQty) } : v;
+      });
+      return {
+        ...p,
+        stockQuantity: Math.max(0, p.stockQuantity - orderedQty),
+        variants: updatedVariants,
+      };
     });
     writeLocal(STORAGE_KEYS.products, updatedProducts);
   }

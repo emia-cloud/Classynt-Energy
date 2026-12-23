@@ -48,8 +48,8 @@ export function StorefrontEditorPanel({
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      onToast('Please pick a valid image file.');
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|jfif|png|webp|avif)$/i.test(file.name)) {
+      onToast('Please pick a valid JPG, PNG, WebP, or AVIF image file.');
       return;
     }
     setUploadingSlot(slot);
@@ -238,7 +238,7 @@ export function StorefrontEditorPanel({
           {draft.heroSlides.map((slide, idx) => (
             <div
               key={slide.id}
-              className="rounded-2xl border border-line bg-well/40 p-4 space-y-3"
+              className="rounded-2xl border border-line bg-well p-4 space-y-3"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink">Slide {idx + 1}</span>
@@ -272,7 +272,7 @@ export function StorefrontEditorPanel({
                       </span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.avif"
                         onChange={(e) => void handleImageUpload(`slide-${idx}`, e)}
                         className="hidden"
                       />
@@ -351,7 +351,7 @@ export function StorefrontEditorPanel({
               <span>{uploadingSlot === 'story' ? 'Uploading...' : 'Upload new story photo'}</span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.avif"
                 onChange={(e) => void handleImageUpload('story', e)}
                 className="hidden"
               />

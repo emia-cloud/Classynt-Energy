@@ -16,6 +16,7 @@ import {
   formatDate,
   formatRawCurrency,
   getPaymentTextColor,
+  isSafeExternalUrl,
   isSafeMediaUrl,
 } from '../../lib/format';
 import { PROCUREMENT_LABELS, PROCUREMENT_OPTIONS } from '../../lib/alibabaImporter';
@@ -163,7 +164,7 @@ export function OrderDetailDrawer({
           <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
             <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
               {error && (
-                <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-600 dark:text-rose-400">
+                <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-sm text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
                   {error}
                 </p>
               )}
@@ -190,7 +191,7 @@ export function OrderDetailDrawer({
                   )}
                 </div>
 
-                <div className="col-span-2 rounded-2xl bg-well/60 p-3.5 text-xs">
+                <div className="col-span-2 rounded-2xl bg-well p-3.5 text-xs">
                   <p className="font-semibold text-ink">
                     Delivery Address ({order.carrierName})
                   </p>
@@ -244,7 +245,7 @@ export function OrderDetailDrawer({
                           </span>
                         </div>
                         {sup && (sup.supplierUrl || sup.supplierName || sup.costUsd > 0) && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-well/60 px-2.5 py-1.5 text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-well px-2.5 py-1.5 text-[11px]">
                             <span className="text-muted">
                               {sup.supplierName || 'Supplier'}
                               {sup.costUsd > 0 ? ` · $${sup.costUsd}/unit` : ''}
@@ -252,7 +253,7 @@ export function OrderDetailDrawer({
                                 ? ` · ~${formatRawCurrency(sup.logisticsCostNgn, 'NGN')} freight`
                                 : ''}
                             </span>
-                            {sup.supplierUrl && isSafeMediaUrl(sup.supplierUrl) && (
+                            {sup.supplierUrl && isSafeExternalUrl(sup.supplierUrl) && (
                               <a
                                 href={sup.supplierUrl}
                                 target="_blank"
@@ -338,7 +339,7 @@ export function OrderDetailDrawer({
                 </div>
 
                 {order.paymentMethod === 'bank_transfer' && order.paymentStatus === 'pending' && (
-                  <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-300">
+                  <p className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-3.5 py-2 text-xs text-[#92400E] dark:border-[#78350F] dark:bg-[#261B07] dark:text-[#FDE68A]">
                     Setting Payment to <strong>Paid</strong> confirms this bank transfer and
                     automatically deducts item stock.
                   </p>
@@ -358,7 +359,7 @@ export function OrderDetailDrawer({
                 </div>
 
                 {/* Supplier Procurement & China -> Nigeria Logistics */}
-                <div className="rounded-2xl border border-accent/30 bg-well/40 p-4 space-y-3">
+                <div className="rounded-2xl border border-accent/30 bg-well p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-ink">
                       Supplier Procurement (China → Nigeria)
@@ -409,7 +410,7 @@ export function OrderDetailDrawer({
                 </div>
 
                 {/* Refund Tracking */}
-                <div className="rounded-2xl border border-line bg-well/40 p-4 space-y-3">
+                <div className="rounded-2xl border border-line bg-well p-4 space-y-3">
                   <p className="text-xs font-semibold text-ink">Refund Tracking</p>
                   <div className="grid grid-cols-2 gap-3">
                     <select

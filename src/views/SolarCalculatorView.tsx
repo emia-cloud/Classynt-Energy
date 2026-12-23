@@ -107,9 +107,9 @@ export function SolarCalculatorView({
         </p>
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[1.25fr_0.85fr]">
+      <div className="mt-8 grid w-full max-w-full gap-8 lg:grid-cols-[1.25fr_0.85fr]">
         {/* Appliance Picker */}
-        <div className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
+        <div className="min-w-0 divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
           {APPLIANCES.map((a) => {
             const qty = quantities[a.id] ?? 0;
             const hrs = hours[a.id] ?? a.defaultHours;
@@ -171,7 +171,7 @@ export function SolarCalculatorView({
         </div>
 
         {/* Recommendation Summary */}
-        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+        <aside className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-3xl border border-line bg-surface p-6 space-y-5">
             <div className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-accent" />
@@ -207,7 +207,7 @@ export function SolarCalculatorView({
               </div>
             </div>
 
-            <p className="rounded-xl bg-accent/5 px-4 py-3 text-xs leading-relaxed text-ink-secondary">
+            <p className="rounded-xl border border-line bg-well px-4 py-3 text-xs leading-relaxed text-ink-secondary">
               Estimated solar array needed: <strong className="text-ink">{calc.recommendedPanelW}W+</strong>{' '}
               (assuming ~4.2 peak sun hours/day across West Africa and 25% safety headroom).
             </p>

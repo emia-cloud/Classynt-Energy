@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Box,
   ChevronLeft,
   ChevronRight,
   GitCompareArrows,
@@ -15,16 +16,19 @@ import type {
   ProductCategory,
   ProductReview,
   StoreSettings,
+  ThemeMode,
 } from '../types';
 import { CATEGORY_LABELS, formatMoney } from '../lib/format';
 import { ProductCard } from '../components/ProductCard';
 import { ProductImage } from '../components/ProductImage';
+import { ShowroomExperience } from '../components/showroom/ShowroomExperience';
 
 interface ShopViewProps {
   products: Product[];
   reviews: ProductReview[];
   settings: StoreSettings;
   currency: CurrencyCode;
+  theme?: ThemeMode;
   initialCategory?: 'all' | ProductCategory;
   wishlistIds: string[];
   compareIds: string[];
@@ -34,6 +38,12 @@ interface ShopViewProps {
   onToggleCompare: (productId: string) => void;
   onOpenProduct: (slug: string) => void;
   onQuickAdd: (product: Product) => void;
+  onAddToBag?: (
+    product: Product,
+    qty?: number,
+    variantId?: string | null,
+    variantLabel?: string | null,
+  ) => void;
   onGoCalculator: () => void;
   onGoHome?: () => void;
 }
@@ -56,6 +66,7 @@ export function ShopView({
   reviews,
   settings,
   currency,
+  theme = 'light',
   initialCategory = 'all',
   wishlistIds,
   compareIds,
@@ -65,6 +76,7 @@ export function ShopView({
   onToggleCompare,
   onOpenProduct,
   onQuickAdd,
+  onAddToBag,
   onGoCalculator,
   onGoHome,
 }: ShopViewProps) {
@@ -75,7 +87,7 @@ export function ShopView({
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'showroom' | 'grid' | 'list'>('showroom');
   const [pageSize, setPageSize] = useState<number>(12);
   const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -272,7 +284,7 @@ export function ShopView({
         </label>
       </div>
 
-      <div className="rounded-2xl border border-accent/25 bg-accent/5 p-4 text-xs">
+      <div className="rounded-2xl border border-accent bg-well p-4 text-xs">
         <p className="font-display font-semibold text-ink">Unsure what size to buy?</p>
         <p className="mt-1 text-muted">
           Use our solar sizing calculator to match appliances and backup hours.
@@ -287,6 +299,37 @@ export function ShopView({
       </div>
     </div>
   );
+
+  if (viewMode === 'showroom') {
+    return (
+      <main className="w-full max-w-full bg-canvas">
+        <ShowroomExperience
+          products={products}
+          settings={settings}
+          currency={currency}
+          theme={theme}
+          category={category}
+          viewMode={viewMode}
+          onChangeCategory={(cat) => {
+            setCategory(cat);
+            setPage(1);
+          }}
+          onChangeViewMode={setViewMode}
+          onChangeCurrency={onChangeCurrency}
+          onOpenProduct={onOpenProduct}
+          onAddToBag={(product, qty = 1, variantId, variantLabel) => {
+            if (onAddToBag) {
+              onAddToBag(product, qty, variantId, variantLabel);
+            } else {
+              onQuickAdd(product);
+            }
+          }}
+          onGoCalculator={onGoCalculator}
+          onGoHome={onGoHome}
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 animate-fade-rise">
@@ -340,9 +383,9 @@ export function ShopView({
       </div>
 
       {/* Main Layout */}
-      <div className="mt-8 grid gap-8 lg:grid-cols-[240px_1fr]">
+      <div className="mt-8 grid w-full max-w-full gap-8 lg:grid-cols-[240px_1fr]">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:block lg:sticky lg:top-24 lg:self-start">{FiltersBody}</aside>
+        <aside className="hidden min-w-0 lg:block lg:sticky lg:top-24 lg:self-start">{FiltersBody}</aside>
 
         {/* Catalog Column */}
         <div className="min-w-0">
@@ -407,6 +450,15 @@ export function ShopView({
               </select>
 
               <div className="inline-flex rounded-full border border-line bg-surface p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('showroom')}
+                  aria-label="3D Showroom view"
+                  className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer"
+                >
+                  <Box className="h-4 w-4 text-accent" />
+                  <span>3D</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}

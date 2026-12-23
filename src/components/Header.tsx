@@ -73,7 +73,7 @@ export function Header({
           <button
             type="button"
             onClick={() => run(onGoHome)}
-            className="min-w-0 truncate font-display text-base sm:text-lg font-semibold tracking-tight text-ink whitespace-nowrap cursor-pointer transition-opacity hover:opacity-80"
+            className="min-w-0 max-w-[55vw] sm:max-w-none truncate font-display text-base sm:text-lg font-semibold tracking-tight text-ink whitespace-nowrap cursor-pointer transition-opacity hover:opacity-80"
           >
             {brandName}
           </button>
@@ -190,7 +190,7 @@ export function Header({
               className="ml-1 flex min-h-[40px] items-center gap-2 rounded-full bg-ink px-3.5 sm:px-4 py-2 text-xs font-medium text-canvas transition-all hover:opacity-90 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ShoppingBag className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span className="hidden xs:inline sm:inline">Bag</span>
+              <span className="hidden sm:inline">Bag</span>
               <span className="font-mono tabular-nums opacity-85">{bagCount}</span>
             </button>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type {
   AppRoute,
   CartItem,
@@ -154,6 +154,11 @@ export default function App() {
     createdAccountEmail?: string;
   }>({ order: null });
   const [toast, setToast] = useState<string | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -233,39 +238,70 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Flutterwave live redirect callback
+  // Supabase password recovery listener (both customer & staff reset links)
   useEffect(() => {
+    if (!supabase) return;
+    if (window.location.hash.includes('type=recovery')) {
+      setRecoveryOpen(true);
+    }
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryError(null);
+        setRecoveryOpen(true);
+      }
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Flutterwave live redirect callback (paid or cancelled)
+  useEffect(() => {
+    if (window.location.pathname !== '/checkout/callback') return;
     const params = new URLSearchParams(window.location.search);
+    const status = (params.get('status') ?? '').toLowerCase();
     const txId = params.get('transaction_id');
     const txRef = params.get('tx_ref');
     const orderRef = params.get('order_ref');
-    if (window.location.pathname === '/checkout/callback' && txId && txRef && supabase) {
-      supabase.functions
-        .invoke('verify-flutterwave-payment', {
-          body: { transactionId: txId, txRef },
-        })
-        .then(({ data }) => {
-          if (data?.verified) {
-            const ref = String(data.orderRef ?? orderRef ?? '');
-            setCart([]);
-            trackPurchase(ref, Number(data.amount ?? 0), (data.currency as CurrencyCode) ?? 'NGN');
-            window.history.replaceState({}, '', '/');
-            setLastConfirmation({
-              order: null,
-              amount: Number(data.amount ?? 0) || undefined,
-              currency: (data.currency as CurrencyCode) || undefined,
-            });
-            setRoute({ view: 'confirmation', orderRef: ref });
-          } else {
-            showToast('Payment could not be verified yet. Please check Track Order.');
-            setRoute({ view: 'track' });
-          }
-        })
-        .catch(() => {
-          showToast('Verification failed. Please check Track Order.');
-          setRoute({ view: 'track' });
-        });
+
+    if (status === 'cancelled' || !txId || !txRef || !supabase) {
+      window.history.replaceState({}, '', '/checkout');
+      setRoute({ view: 'checkout' });
+      showToast(
+        status === 'cancelled'
+          ? 'Payment cancelled. Your bag is still saved.'
+          : 'Checkout resumed. Complete your payment when ready.',
+      );
+      return;
     }
+
+    supabase.functions
+      .invoke('verify-flutterwave-payment', {
+        body: { transactionId: txId, txRef },
+      })
+      .then(({ data }) => {
+        if (data?.verified) {
+          const ref = String(data.orderRef ?? orderRef ?? '');
+          setCart([]);
+          trackPurchase(ref, Number(data.amount ?? 0), (data.currency as CurrencyCode) ?? 'NGN');
+          window.history.replaceState({}, '', '/');
+          setLastConfirmation({
+            order: null,
+            amount: Number(data.amount ?? 0) || undefined,
+            currency: (data.currency as CurrencyCode) || undefined,
+          });
+          setRoute({ view: 'confirmation', orderRef: ref });
+        } else {
+          window.history.replaceState({}, '', '/track');
+          showToast('Payment could not be verified yet. Please check Track Order.');
+          setRoute({ view: 'track' });
+        }
+      })
+      .catch(() => {
+        window.history.replaceState({}, '', '/track');
+        showToast('Verification failed. Please check Track Order.');
+        setRoute({ view: 'track' });
+      });
   }, [showToast]);
 
   const navigate = (nextRoute: AppRoute, path: string) => {
@@ -316,9 +352,15 @@ export default function App() {
     variantId?: string | null,
     variantLabel?: string | null,
   ) => {
-    const matchedVariant = variantId
-      ? product.variants?.find((v) => v.id === variantId)
+    const autoVariant =
+      variantId === undefined && product.variants?.length > 0
+        ? (product.variants.find((v) => v.stockQuantity > 0) ?? product.variants[0])
+        : undefined;
+    const effectiveVariantId = variantId !== undefined ? variantId : (autoVariant?.id ?? null);
+    const matchedVariant = effectiveVariantId
+      ? product.variants?.find((v) => v.id === effectiveVariantId)
       : undefined;
+    const effectiveVariantLabel = variantLabel ?? matchedVariant?.label ?? null;
     const maxStock = matchedVariant ? matchedVariant.stockQuantity : product.stockQuantity;
     if (maxStock <= 0) {
       showToast('This option is currently out of stock.');
@@ -326,25 +368,25 @@ export default function App() {
     }
 
     setCart((prev) => {
-      const existing = prev.find((i) => sameCartKey(i, product.id, variantId));
+      const existing = prev.find((i) => sameCartKey(i, product.id, effectiveVariantId));
       if (existing) {
         const nextQty = Math.min(maxStock, existing.quantity + qty);
         return prev.map((i) =>
-          sameCartKey(i, product.id, variantId) ? { ...i, quantity: nextQty } : i,
+          sameCartKey(i, product.id, effectiveVariantId) ? { ...i, quantity: nextQty } : i,
         );
       }
       return [
         ...prev,
         {
           productId: product.id,
-          variantId: variantId ?? null,
-          variantLabel: variantLabel ?? matchedVariant?.label ?? null,
+          variantId: effectiveVariantId,
+          variantLabel: effectiveVariantLabel,
           quantity: Math.min(maxStock, qty),
         },
       ];
     });
     trackAddToCart(product, qty, currency);
-    showToast(`Added ${product.title}${variantLabel ? ` (${variantLabel})` : ''} to bag.`);
+    showToast(`Added ${product.title}${effectiveVariantLabel ? ` (${effectiveVariantLabel})` : ''} to bag.`);
   };
 
   const handleUpdateQty = (productId: string, variantId: string | null | undefined, delta: number) => {
@@ -487,7 +529,7 @@ export default function App() {
         onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
       />
 
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         {loading ? (
           <div className="mx-auto max-w-6xl px-4 py-24 text-center text-sm text-muted sm:px-6 lg:px-8">
             Loading {settings.brandName}...
@@ -520,6 +562,7 @@ export default function App() {
             reviews={reviews}
             settings={settings}
             currency={currency}
+            theme={theme}
             initialCategory={route.category ?? selectedCategory}
             wishlistIds={wishlistIds}
             compareIds={compareIds}
@@ -529,6 +572,7 @@ export default function App() {
             onToggleCompare={handleToggleCompare}
             onOpenProduct={openProduct}
             onQuickAdd={(product) => handleAddToBag(product, 1)}
+            onAddToBag={handleAddToBag}
             onGoCalculator={() => navigate({ view: 'calculator' }, '/calculator')}
             onGoHome={() => {
               setSelectedCategory('all');
@@ -707,11 +751,13 @@ export default function App() {
         onOpenGuide={(slug) => navigate({ view: 'guides', slug }, `/guides/${slug}`)}
       />
 
-      <FloatingWhatsApp
-        settings={settings}
-        contextLabel={activeProduct ? activeProduct.title : undefined}
-        hasMobileBuyBar={Boolean(activeProduct)}
-      />
+      {route.view !== 'shop' && (
+        <FloatingWhatsApp
+          settings={settings}
+          contextLabel={activeProduct ? activeProduct.title : undefined}
+          hasMobileBuyBar={Boolean(activeProduct)}
+        />
+      )}
 
       <CompareBarAndModal
         products={compareIds
@@ -737,6 +783,106 @@ export default function App() {
         onDecline={handleDeclineCookies}
         onLearnMore={(page) => navigate({ view: 'info', page }, `/${page}`)}
       />
+
+      {recoveryOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Set new password"
+        >
+          <form
+            onSubmit={async (e: FormEvent) => {
+              e.preventDefault();
+              setRecoveryError(null);
+              if (newPassword.length < 8) {
+                setRecoveryError('Please enter a password with at least 8 characters.');
+                return;
+              }
+              if (newPassword !== confirmNewPassword) {
+                setRecoveryError('Passwords do not match.');
+                return;
+              }
+              if (!supabase) return;
+              setRecoveryBusy(true);
+              try {
+                const { error } = await supabase.auth.updateUser({ password: newPassword });
+                if (error) throw error;
+                setRecoveryOpen(false);
+                setNewPassword('');
+                setConfirmNewPassword('');
+                if (window.location.hash.includes('type=recovery')) {
+                  window.history.replaceState({}, '', window.location.pathname || '/');
+                }
+                showToast('Password updated. You are signed in.');
+              } catch (err) {
+                setRecoveryError(
+                  err instanceof Error ? err.message : 'Unable to update password right now.',
+                );
+              } finally {
+                setRecoveryBusy(false);
+              }
+            }}
+            className="w-full max-w-md space-y-4 rounded-3xl border border-line bg-surface p-6 text-ink shadow-2xl animate-modal-in sm:p-8"
+          >
+            <h2 className="font-display text-xl font-semibold text-ink">Set New Password</h2>
+            <p className="text-xs leading-relaxed text-muted">
+              Choose a new password with at least 8 characters for your {settings.brandName}{' '}
+              account.
+            </p>
+            {recoveryError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]"
+              >
+                {recoveryError}
+              </p>
+            )}
+            <div>
+              <label className="block text-xs font-medium text-ink-secondary">New password</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink-secondary">
+                Confirm new password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={recoveryBusy}
+                className="min-h-[44px] flex-1 rounded-full bg-ink px-5 text-sm font-medium text-canvas hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {recoveryBusy ? 'Saving...' : 'Save New Password'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecoveryOpen(false)}
+                className="min-h-[44px] rounded-full border border-line px-4 text-xs font-medium text-muted hover:text-ink cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {toast && (
         <div

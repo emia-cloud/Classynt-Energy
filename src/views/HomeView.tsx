@@ -403,6 +403,7 @@ export function HomeView({
               <ProductImage
                 src={cat.image}
                 alt={CATEGORY_LABELS[cat.key]}
+                fit="cover"
                 className="h-full w-full transition-transform duration-500 group-hover:scale-105"
               />
               <div className="card-scrim absolute inset-0" />
@@ -478,8 +479,8 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex max-w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
               {FILTER_TABS.map((cat) => (
                 <button
                   key={cat}
@@ -544,7 +545,7 @@ export function HomeView({
         ) : (
           <>
             <div className="mt-10 grid grid-cols-1 gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredProducts.slice(0, 6).map(renderCard)}
+              {(selectedCategory === 'all' ? filteredProducts.slice(0, 6) : filteredProducts).map(renderCard)}
             </div>
             <div className="mt-12 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <button
@@ -582,6 +583,7 @@ export function HomeView({
             <ProductImage
               src={settings.storyImageUrl || STORY_IMAGE}
               alt={settings.storyHeadline}
+              fit="cover"
               className="h-full w-full"
               fallbackLabel={settings.brandName}
             />
@@ -743,7 +745,7 @@ export function HomeView({
                     type="button"
                     onClick={() => setOpenFaqId(isOpen ? null : item.id)}
                     aria-expanded={isOpen}
-                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-medium text-ink transition-colors hover:bg-well/50 cursor-pointer"
+                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-medium text-ink transition-colors hover:bg-well cursor-pointer"
                   >
                     <span>{item.question}</span>
                     <ChevronDown

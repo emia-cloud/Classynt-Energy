@@ -54,6 +54,7 @@ import {
   formatRawCurrency,
   getPaymentTextColor,
   getStatusTextColor,
+  isSafeMediaUrl,
 } from '../lib/format';
 import {
   deleteProduct,
@@ -185,6 +186,9 @@ export function AdminDashboardView({
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
   const [importingCsv, setImportingCsv] = useState(false);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [bulkConfirmDelete, setBulkConfirmDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Settings & New Country / Zone form
   const [draftSettings, setDraftSettings] = useState<StoreSettings>(settings);
@@ -487,6 +491,76 @@ export function AdminDashboardView({
     onToast(`Exported ${filteredOrders.length} orders to CSV.`);
   };
 
+  const selectedProductSet = new Set(selectedProductIds);
+  const allFilteredProductsSelected =
+    filteredProducts.length > 0 &&
+    filteredProducts.every((product) => selectedProductSet.has(product.id));
+  const someFilteredProductsSelected = filteredProducts.some((product) =>
+    selectedProductSet.has(product.id),
+  );
+
+  const toggleProductSelection = (productId: string) => {
+    setBulkConfirmDelete(false);
+    setSelectedProductIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId],
+    );
+  };
+
+  const toggleAllFilteredProducts = () => {
+    setBulkConfirmDelete(false);
+    const visibleIds = filteredProducts.map((p) => p.id);
+    if (visibleIds.length === 0) return;
+    setSelectedProductIds((prev) => {
+      if (visibleIds.every((id) => prev.includes(id))) {
+        const visibleSet = new Set(visibleIds);
+        return prev.filter((id) => !visibleSet.has(id));
+      }
+      return Array.from(new Set([...prev, ...visibleIds]));
+    });
+  };
+
+  const handleBulkDeleteProducts = async () => {
+    const targetProducts = products.filter((p) => selectedProductSet.has(p.id));
+    if (targetProducts.length === 0) return;
+    setBulkDeleting(true);
+    try {
+      const results = await Promise.allSettled(
+        targetProducts.map(async (product) => {
+          await deleteProduct(product.id);
+          return product;
+        }),
+      );
+      const deletedProducts = results
+        .filter((r): r is PromiseFulfilledResult<Product> => r.status === 'fulfilled')
+        .map((r) => r.value);
+      const failedCount = targetProducts.length - deletedProducts.length;
+      if (deletedProducts.length > 0) {
+        const deletedIds = new Set(deletedProducts.map((p) => p.id));
+        onProductsChange(products.filter((p) => !deletedIds.has(p.id)));
+        setSelectedProductIds((prev) => prev.filter((id) => !deletedIds.has(id)));
+        recordAudit(
+          'Bulk deleted products',
+          'product',
+          `${deletedProducts.length} items`,
+          deletedProducts
+            .slice(0, 5)
+            .map((p) => p.sku)
+            .join(', '),
+        );
+      }
+      setBulkConfirmDelete(false);
+      if (failedCount > 0) {
+        onToast(
+          `Deleted ${deletedProducts.length} product(s); ${failedCount} failed to delete.`,
+        );
+      } else {
+        onToast(`Deleted ${deletedProducts.length} product(s).`);
+      }
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   if (checkingAuth) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-muted">
@@ -530,7 +604,7 @@ export function AdminDashboardView({
               {loginError && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-600 dark:text-rose-400"
+                  className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs leading-relaxed text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]"
                 >
                   {loginError}
                 </p>
@@ -538,7 +612,7 @@ export function AdminDashboardView({
               {resetMessage && (
                 <p
                   role="status"
-                  className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-700 dark:text-emerald-300"
+                  className="rounded-xl border border-[#86EFAC] bg-[#F0FDF4] px-3.5 py-2.5 text-xs leading-relaxed text-[#15803D] dark:border-[#166534] dark:bg-[#0B2918] dark:text-[#4ADE80]"
                 >
                   {resetMessage}
                 </p>
@@ -694,12 +768,18 @@ export function AdminDashboardView({
   const handleImportProductsCsv = async (file: File) => {
     setImportingCsv(true);
     try {
+      if (file.size > 2 * 1024 * 1024) {
+        throw new Error('CSV file must be 2 MB or smaller.');
+      }
       const text = await file.text();
       const lines = text
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean);
       if (lines.length < 2) throw new Error('CSV file must include a header row and at least 1 product.');
+      if (lines.length - 1 > 500) {
+        throw new Error('CSV import is limited to 500 products per upload.');
+      }
       const splitCsv = (row: string) =>
         row.match(/("([^"]|"")*"|[^,]+)/g)?.map((cell) => cell.trim().replace(/^"|"$/g, '').replace(/""/g, '"')) ?? [];
       const headers = splitCsv(lines[0]).map((h) => h.toLowerCase());
@@ -716,17 +796,19 @@ export function AdminDashboardView({
         const category = (validCats as readonly string[]).includes(rawCat)
           ? (rawCat as Product['category'])
           : 'lighting';
+        const rawImg = get('imageurl');
+        const safeImg = rawImg && isSafeMediaUrl(rawImg) ? rawImg : '';
         const saved = await saveProduct({
           title,
           sku,
           slug: '',
           category,
-          priceNgn: Number(get('pricengn')) || 0,
-          compareAtPriceNgn: get('compareatpricengn') ? Number(get('compareatpricengn')) : null,
-          stockQuantity: Number(get('stockquantity')) || 0,
+          priceNgn: Math.max(0, Number(get('pricengn')) || 0),
+          compareAtPriceNgn: get('compareatpricengn') ? Math.max(0, Number(get('compareatpricengn')) || 0) : null,
+          stockQuantity: Math.max(0, Math.round(Number(get('stockquantity')) || 0)),
           shortTagline: get('shorttagline') || title,
           description: get('description') || title,
-          imageUrl: get('imageurl') || '',
+          imageUrl: safeImg,
           galleryUrls: [],
           variants: [],
           specs: [],
@@ -815,7 +897,7 @@ export function AdminDashboardView({
                 {item.badge ? (
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                      active ? 'bg-canvas/20 text-canvas' : 'bg-accent text-white'
+                      active ? 'bg-accent text-white' : 'bg-accent text-white'
                     }`}
                   >
                     {item.badge}
@@ -850,8 +932,8 @@ export function AdminDashboardView({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 px-4 py-6 sm:px-8 lg:py-8">
-        <div className="mx-auto max-w-5xl">
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-8">
+        <div className="mx-auto max-w-5xl min-w-0">
           {/* Header Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
             <div>
@@ -906,7 +988,7 @@ export function AdminDashboardView({
                 <button
                   type="button"
                   onClick={() => setTab('importer')}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 text-xs font-medium text-accent hover:bg-accent/15 whitespace-nowrap cursor-pointer"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-accent bg-well px-4 text-xs font-medium text-accent hover:bg-surface whitespace-nowrap cursor-pointer"
                 >
                   <Wand2 className="h-3.5 w-3.5" />
                   <span>Import from Alibaba</span>
@@ -1058,7 +1140,7 @@ export function AdminDashboardView({
                         <tr
                           key={order.id}
                           onClick={() => setSelectedOrder(order)}
-                          className="cursor-pointer transition-colors hover:bg-well/60"
+                          className="cursor-pointer transition-colors hover:bg-well"
                         >
                           <td className="px-5 py-3 font-mono text-xs font-medium text-ink">
                             {order.orderRef}
@@ -1087,22 +1169,92 @@ export function AdminDashboardView({
           {/* PRODUCTS */}
           {tab === 'products' && (
             <div className="mt-6 space-y-5 animate-fade-rise">
-              <div className="relative max-w-sm">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-                <input
-                  type="search"
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="Search by title, SKU, or category..."
-                  className="min-h-[40px] w-full rounded-full border border-line bg-surface pl-10 pr-4 text-sm text-ink focus:border-ink focus:outline-none"
-                />
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative w-full max-w-sm">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                  <input
+                    type="search"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Search by title, SKU, or category..."
+                    className="min-h-[40px] w-full rounded-full border border-line bg-surface pl-10 pr-4 text-sm text-ink focus:border-ink focus:outline-none"
+                  />
+                </div>
+
+                {selectedProductIds.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2">
+                    <span className="text-xs font-medium text-ink">
+                      {selectedProductIds.length} selected
+                    </span>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => {
+                        setSelectedProductIds([]);
+                        setBulkConfirmDelete(false);
+                      }}
+                      className="min-h-[34px] rounded-full border border-line px-3 text-xs font-medium text-ink-secondary hover:border-ink hover:text-ink disabled:opacity-50 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                    {bulkConfirmDelete ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={bulkDeleting}
+                          onClick={() => void handleBulkDeleteProducts()}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-red-600 px-3.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>
+                            {bulkDeleting
+                              ? 'Deleting...'
+                              : `Confirm delete (${selectedProductIds.length})`}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={bulkDeleting}
+                          onClick={() => setBulkConfirmDelete(false)}
+                          className="min-h-[34px] rounded-full border border-line px-3 text-xs font-medium text-muted hover:text-ink disabled:opacity-50 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setBulkConfirmDelete(true)}
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/10 px-3.5 text-xs font-medium text-red-700 transition hover:bg-red-500/15 dark:text-red-300 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete selected ({selectedProductIds.length})</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[700px] text-left text-sm">
+                  <table className="w-full min-w-[740px] text-left text-sm">
                     <thead className="border-b border-line bg-well text-xs font-medium text-muted">
                       <tr>
+                        <th className="w-11 px-4 py-3">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all visible products"
+                            checked={allFilteredProductsSelected}
+                            ref={(el) => {
+                              if (el) {
+                                el.indeterminate =
+                                  someFilteredProductsSelected && !allFilteredProductsSelected;
+                              }
+                            }}
+                            onChange={toggleAllFilteredProducts}
+                            className="h-4 w-4 rounded border-line accent-ink cursor-pointer"
+                          />
+                        </th>
                         <th className="px-5 py-3">Product</th>
                         <th className="px-5 py-3">SKU</th>
                         <th className="px-5 py-3">Category</th>
@@ -1112,62 +1264,86 @@ export function AdminDashboardView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
-                      {filteredProducts.map((product) => (
-                        <tr
-                          key={product.id}
-                          onClick={() => setEditingProduct(product)}
-                          className="cursor-pointer transition-colors hover:bg-well/60"
-                        >
-                          <td className="px-5 py-3">
-                            <div className="flex items-center gap-3">
-                              <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg bg-well">
-                                <ProductImage
-                                  src={product.imageUrl}
-                                  alt={product.title}
-                                  objectPosition={product.imagePosition}
-                                  className="h-full w-full"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="truncate font-medium text-ink">{product.title}</p>
-                                <p className="text-[11px] text-muted">
-                                  {product.featured ? 'Featured · ' : ''}
-                                  {product.variants?.length
-                                    ? `${product.variants.length} variants`
-                                    : `${product.galleryUrls?.length || 1} img`}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-5 py-3 font-mono text-xs text-muted">{product.sku}</td>
-                          <td className="px-5 py-3 text-xs text-muted">
-                            {CATEGORY_LABELS[product.category]}
-                          </td>
-                          <td
-                            className={`px-5 py-3 text-right font-mono text-xs tabular-nums ${
-                              product.stockQuantity <= 6
-                                ? 'font-medium text-amber-600 dark:text-amber-400'
-                                : 'text-ink'
+                      {filteredProducts.map((product) => {
+                        const isSelected = selectedProductSet.has(product.id);
+                        return (
+                          <tr
+                            key={product.id}
+                            onClick={() => setEditingProduct(product)}
+                            className={`cursor-pointer transition-colors hover:bg-well ${
+                              isSelected ? 'bg-well/70' : ''
                             }`}
                           >
-                            {product.stockQuantity}
-                          </td>
-                          <td className="px-5 py-3 text-right font-mono text-xs text-ink tabular-nums">
-                            {formatRawCurrency(product.priceNgn, 'NGN')}
-                          </td>
-                          <td className="px-5 py-3 text-xs">
-                            <span
-                              className={
-                                product.active
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-muted'
-                              }
+                            <td
+                              className="px-4 py-3"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              {product.active ? 'Published' : 'Draft'}
-                            </span>
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${product.title}`}
+                                checked={isSelected}
+                                onChange={() => toggleProductSelection(product.id)}
+                                className="h-4 w-4 rounded border-line accent-ink cursor-pointer"
+                              />
+                            </td>
+                            <td className="px-5 py-3">
+                              <div className="flex items-center gap-3">
+                                <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg bg-well">
+                                  <ProductImage
+                                    src={product.imageUrl}
+                                    alt={product.title}
+                                    objectPosition={product.imagePosition}
+                                    className="h-full w-full"
+                                  />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate font-medium text-ink">{product.title}</p>
+                                  <p className="text-[11px] text-muted">
+                                    {product.featured ? 'Featured · ' : ''}
+                                    {product.variants?.length
+                                      ? `${product.variants.length} variants`
+                                      : `${product.galleryUrls?.length || 1} img`}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-5 py-3 font-mono text-xs text-muted">{product.sku}</td>
+                            <td className="px-5 py-3 text-xs text-muted">
+                              {CATEGORY_LABELS[product.category]}
+                            </td>
+                            <td
+                              className={`px-5 py-3 text-right font-mono text-xs tabular-nums ${
+                                product.stockQuantity <= 6
+                                  ? 'font-medium text-amber-600 dark:text-amber-400'
+                                  : 'text-ink'
+                              }`}
+                            >
+                              {product.stockQuantity}
+                            </td>
+                            <td className="px-5 py-3 text-right font-mono text-xs text-ink tabular-nums">
+                              {formatRawCurrency(product.priceNgn, 'NGN')}
+                            </td>
+                            <td className="px-5 py-3 text-xs">
+                              <span
+                                className={
+                                  product.active
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-muted'
+                                }
+                              >
+                                {product.active ? 'Published' : 'Draft'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {filteredProducts.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="px-5 py-10 text-center text-sm text-muted">
+                            No products match your search.
                           </td>
                         </tr>
-                      ))}
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1243,7 +1419,7 @@ export function AdminDashboardView({
                           <tr
                             key={order.id}
                             onClick={() => setSelectedOrder(order)}
-                            className="cursor-pointer transition-colors hover:bg-well/60"
+                            className="cursor-pointer transition-colors hover:bg-well"
                           >
                             <td className="px-5 py-3 font-mono text-xs font-medium text-ink">
                               {order.orderRef}
@@ -1547,7 +1723,7 @@ export function AdminDashboardView({
 
                 <form
                   onSubmit={handleAddZoneRate}
-                  className="grid grid-cols-1 gap-3 rounded-xl bg-well/50 p-4 sm:grid-cols-5"
+                  className="grid grid-cols-1 gap-3 rounded-xl bg-well p-4 sm:grid-cols-5"
                 >
                   <select
                     value={zoneCountry}
@@ -1696,6 +1872,7 @@ export function AdminDashboardView({
             const removed = products.find((p) => p.id === productId);
             await deleteProduct(productId);
             onProductsChange(products.filter((p) => p.id !== productId));
+            setSelectedProductIds((prev) => prev.filter((id) => id !== productId));
             recordAudit('Deleted product', 'product', removed?.sku ?? productId, removed?.title ?? '');
             setEditingProduct(undefined);
             onToast('Product deleted.');

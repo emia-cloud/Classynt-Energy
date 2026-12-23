@@ -510,7 +510,7 @@ export function ContentCmsPanel({
         <h2 className="font-display text-base font-semibold text-ink">
           Knowledge Hub / Solar Guides ({guides.length})
         </h2>
-        <form onSubmit={handleAddGuide} className="grid gap-3 rounded-xl bg-well/50 p-4">
+        <form onSubmit={handleAddGuide} className="grid gap-3 rounded-xl bg-well p-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <input
               required
@@ -589,7 +589,7 @@ export function ContentCmsPanel({
         <h2 className="font-display text-base font-semibold text-ink">
           Storefront FAQs ({faqs.length})
         </h2>
-        <form onSubmit={handleAddFaq} className="grid gap-3 rounded-xl bg-well/50 p-4">
+        <form onSubmit={handleAddFaq} className="grid gap-3 rounded-xl bg-well p-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <input
               type="text"

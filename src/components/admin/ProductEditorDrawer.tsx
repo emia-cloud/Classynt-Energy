@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { ExternalLink, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Box, ExternalLink, Plus, Trash2, Upload, X } from 'lucide-react';
 import type {
   Product,
   ProductCategory,
@@ -7,8 +7,19 @@ import type {
   ProductSupplierInfo,
   ProductVariant,
 } from '../../types';
-import { CATEGORY_OPTIONS, isSafeMediaUrl, slugify } from '../../lib/format';
-import { saveProduct, saveProductSupplier, uploadProductImage } from '../../lib/dataService';
+import {
+  CATEGORY_OPTIONS,
+  isSafeExternalUrl,
+  isSafeMediaUrl,
+  isSafeModel3dUrl,
+  slugify,
+} from '../../lib/format';
+import {
+  saveProduct,
+  saveProductSupplier,
+  uploadProductImage,
+  uploadProductModel3d,
+} from '../../lib/dataService';
 import { ProductImage } from '../ProductImage';
 
 interface ProductEditorDrawerProps {
@@ -49,6 +60,8 @@ export function ProductEditorDrawer({
         : [],
   );
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
+  const [model3dUrl, setModel3dUrl] = useState(product?.model3dUrl ?? '');
+  const [uploadingModel3d, setUploadingModel3d] = useState(false);
   const [variants, setVariants] = useState<ProductVariant[]>(product?.variants ?? []);
   const [specs, setSpecs] = useState<ProductSpec[]>(
     product?.specs?.length ? product.specs : [{ label: 'Warranty', value: '12 months' }],
@@ -72,8 +85,8 @@ export function ProductEditorDrawer({
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>, addToGallery = false) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setError('Please select a valid image file.');
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|jfif|png|webp|avif)$/i.test(file.name)) {
+      setError('Please select a valid JPG, PNG, WebP, or AVIF image file.');
       return;
     }
     setError(null);
@@ -91,6 +104,21 @@ export function ProductEditorDrawer({
       setError(err instanceof Error ? err.message : 'Image upload failed.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleModel3dFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingModel3d(true);
+    try {
+      const url = await uploadProductModel3d(file);
+      setModel3dUrl(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '3D model upload failed.');
+    } finally {
+      setUploadingModel3d(false);
     }
   };
 
@@ -143,6 +171,10 @@ export function ProductEditorDrawer({
       setError('Image URL must start with https:// or /.');
       return;
     }
+    if (model3dUrl.trim() && !isSafeModel3dUrl(model3dUrl.trim())) {
+      setError('3D model URL must start with https:// or / (or upload a .glb file).');
+      return;
+    }
 
     const finalMain = imageUrl.trim() || galleryUrls[0] || '';
     const finalGallery = finalMain
@@ -168,6 +200,7 @@ export function ProductEditorDrawer({
         imageUrl: finalMain,
         galleryUrls: finalGallery,
         variants: variants.filter((v) => v.label.trim()),
+        model3dUrl: model3dUrl.trim(),
         imagePosition: product?.imagePosition,
       });
       let savedSupplier: ProductSupplierInfo | undefined;
@@ -225,7 +258,7 @@ export function ProductEditorDrawer({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
             {error && (
-              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-600 dark:text-rose-400">
+              <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-sm text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]">
                 {error}
               </p>
             )}
@@ -241,7 +274,7 @@ export function ProductEditorDrawer({
                   <span>{uploading ? 'Uploading...' : 'Upload cover image'}</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.avif"
                     onChange={(e) => void handleFileChange(e, false)}
                     className="hidden"
                   />
@@ -257,7 +290,7 @@ export function ProductEditorDrawer({
             </div>
 
             {/* Multi-Image Gallery */}
-            <div className="rounded-2xl border border-line bg-well/40 p-4">
+            <div className="rounded-2xl border border-line bg-well p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-ink">
                   Product Gallery ({galleryUrls.length} images)
@@ -267,7 +300,7 @@ export function ProductEditorDrawer({
                   <span>Upload extra photo</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.avif"
                     onChange={(e) => void handleFileChange(e, true)}
                     className="hidden"
                   />
@@ -319,6 +352,62 @@ export function ProductEditorDrawer({
                 >
                   Add
                 </button>
+              </div>
+            </div>
+
+            {/* Optional 3D Showroom Model (.glb / .gltf) */}
+            <div className="rounded-2xl border border-line bg-well p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Box className="h-4 w-4 text-accent" />
+                  <span className="text-xs font-semibold text-ink">
+                    3D Showroom Model (Optional .glb)
+                  </span>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-accent hover:underline">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{uploadingModel3d ? 'Uploading 3D...' : 'Upload .glb / .gltf'}</span>
+                  <input
+                    type="file"
+                    accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+                    onChange={(e) => void handleModel3dFileChange(e)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                Leave blank to use Classynt Energy&apos;s interactive category 3D solar hardware automatically, or link/upload a real 3D scan (.glb).
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                File too large? Open{' '}
+                <a
+                  href="https://gltf.report"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-accent underline underline-offset-2"
+                >
+                  gltf.report
+                </a>
+                , drop your .glb in, and click Export to compress textures &amp; geometry down to 1–4 MB for fast mobile loading.
+              </p>
+              <div className="mt-2.5 flex gap-2">
+                <input
+                  type="text"
+                  value={model3dUrl.startsWith('data:') ? '[Uploaded .glb binary attached]' : model3dUrl}
+                  onChange={(e) => setModel3dUrl(e.target.value)}
+                  readOnly={model3dUrl.startsWith('data:')}
+                  placeholder="Optional https://.../hardware.glb URL"
+                  className="min-h-[36px] flex-1 rounded-lg border border-line bg-surface px-3 font-mono text-xs text-ink"
+                />
+                {model3dUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setModel3dUrl('')}
+                    className="min-h-[36px] rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-secondary hover:border-ink cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
             </div>
 
@@ -578,7 +667,7 @@ export function ProductEditorDrawer({
                     supplier.
                   </p>
                 </div>
-                {supplierUrl.trim() && isSafeMediaUrl(supplierUrl.trim()) && (
+                {supplierUrl.trim() && isSafeExternalUrl(supplierUrl.trim()) && (
                   <a
                     href={supplierUrl.trim()}
                     target="_blank"

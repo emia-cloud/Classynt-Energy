@@ -121,7 +121,7 @@ export function CustomersPanel({ orders, onToast }: CustomersPanelProps) {
                 {filtered.map((c) => {
                   const waDigits = c.phone.replace(/[^\d]/g, '');
                   return (
-                    <tr key={c.email} className="hover:bg-well/40">
+                    <tr key={c.email} className="hover:bg-well">
                       <td className="px-5 py-3">
                         <p className="font-medium text-ink">{c.name}</p>
                         <p className="text-xs text-muted">{c.email}</p>

@@ -17,7 +17,7 @@ import type {
   ProductSpec,
   ProductSupplierInfo,
 } from '../../types';
-import { CATEGORY_OPTIONS, formatRawCurrency, isSafeMediaUrl, slugify } from '../../lib/format';
+import { CATEGORY_OPTIONS, formatRawCurrency, isSafeExternalUrl, isSafeMediaUrl, slugify } from '../../lib/format';
 import { saveProduct, saveProductSupplier } from '../../lib/dataService';
 import {
   DEFAULT_IMPORT_RULES,
@@ -476,7 +476,7 @@ export function AlibabaImporterPanel({
                       className={`flex items-start gap-2.5 rounded-2xl border p-3 transition cursor-pointer ${
                         active
                           ? 'border-ink bg-surface shadow-xs'
-                          : 'border-line bg-well/40 hover:border-line-strong'
+                          : 'border-line bg-well hover:border-line-strong'
                       }`}
                       onClick={() => setSelectedId(item.id)}
                     >
@@ -735,7 +735,7 @@ export function AlibabaImporterPanel({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3 rounded-xl bg-well/60 p-3.5 text-xs sm:grid-cols-4">
+                      <div className="grid grid-cols-2 gap-3 rounded-xl bg-well p-3.5 text-xs sm:grid-cols-4">
                         <div>
                           <p className="text-muted">Product Cost</p>
                           <p className="mt-0.5 font-mono font-medium text-ink">
@@ -813,7 +813,7 @@ export function AlibabaImporterPanel({
                           so you always order from the exact supplier.
                         </p>
                       </div>
-                      {draft.supplierUrl && isSafeMediaUrl(draft.supplierUrl) && (
+                      {draft.supplierUrl && isSafeExternalUrl(draft.supplierUrl) && (
                         <a
                           href={draft.supplierUrl}
                           target="_blank"
@@ -1211,7 +1211,7 @@ export function AlibabaImporterPanel({
               ))}
             </div>
 
-            <div className="rounded-xl bg-well/60 p-4 space-y-2">
+            <div className="rounded-xl bg-well p-4 space-y-2">
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
                 Live Rename Preview
               </label>

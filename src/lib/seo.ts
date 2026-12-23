@@ -63,7 +63,7 @@ export function updateDocumentSeo(options: {
         url: window.location.href,
         description: priceLabel,
       },
-    });
+    }).replace(/</g, '\\u003c');
     document.head.appendChild(script);
   }
 }

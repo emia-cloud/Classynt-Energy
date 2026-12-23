@@ -109,7 +109,7 @@ export function slugify(text: string): string {
 export function isSafeMediaUrl(url: string): boolean {
   if (!url) return false;
   if (url.startsWith('/') && !url.startsWith('//')) return true;
-  if (url.startsWith('data:image/')) return true;
+  if (/^data:image\/(png|jpeg|jpg|pjpeg|jfif|webp|avif|gif|bmp|svg\+xml)[;,]/i.test(url)) return true;
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -121,6 +121,19 @@ export function isSafeMediaUrl(url: string): boolean {
 export function isSafeExternalUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeModel3dUrl(url: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  if (/^data:(model\/gltf-binary|application\/octet-stream)[;,]/i.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;

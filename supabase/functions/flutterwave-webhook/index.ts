@@ -14,6 +14,15 @@ function timingSafeEqual(a: string, b: string): boolean {
   return result === 0;
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 serve(async (req) => {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -29,10 +38,13 @@ serve(async (req) => {
 
   try {
     const payload = await req.json();
-    const txId = payload?.data?.id;
-    const txRef = payload?.data?.tx_ref;
+    if (payload?.event && String(payload.event) !== "charge.completed") {
+      return new Response("Ignored", { status: 200 });
+    }
+    const txId = String(payload?.data?.id ?? "").trim();
+    const txRef = String(payload?.data?.tx_ref ?? "").trim();
 
-    if (!txId || !txRef) {
+    if (!txId || !txRef || !/^\d+$/.test(txId)) {
       return new Response("Ignored", { status: 200 });
     }
 
@@ -58,24 +70,36 @@ serve(async (req) => {
     const verifyJson = await verifyRes.json();
     const tx = verifyJson?.data;
 
+    const txAmount = Number(tx?.amount);
+    const expectedAmount = Number(order.total_charged);
+
     if (
       verifyRes.ok &&
       tx?.status === "successful" &&
       String(tx.tx_ref) === String(order.flw_tx_ref) &&
       String(tx.currency).toUpperCase() === String(order.currency_paid).toUpperCase() &&
-      Number(tx.amount) >= Number(order.total_charged)
+      Number.isFinite(txAmount) &&
+      Number.isFinite(expectedAmount) &&
+      txAmount >= expectedAmount
     ) {
-      await supabase
+      const { data: claimed } = await supabase
         .from("orders")
         .update({
           payment_status: "paid",
           fulfillment_status: "processing",
           flw_transaction_id: String(tx.id),
         })
-        .eq("id", order.id);
+        .eq("id", order.id)
+        .eq("payment_status", "pending")
+        .select("id")
+        .maybeSingle();
 
       // Atomic, idempotent stock deduction + promo usage count increment
       await supabase.rpc("decrement_order_stock", { p_order_id: order.id });
+
+      if (!claimed) {
+        return new Response("OK", { status: 200 });
+      }
 
       const resendKey = Deno.env.get("RESEND_API_KEY");
       const fromEmail = Deno.env.get("RESEND_FROM_EMAIL") ?? "orders@energy.classynt.com";
@@ -90,8 +114,8 @@ serve(async (req) => {
             body: JSON.stringify({
               from: fromEmail,
               to: [String(order.customer_email)],
-              subject: `Order confirmed — ${order.order_ref}`,
-              html: `<p>Hi ${String(order.customer_name)},</p><p>Your payment for order <strong>${String(order.order_ref)}</strong> has been received. Total: <strong>${String(order.currency_paid)} ${String(order.total_charged)}</strong>.</p>`,
+              subject: `Order confirmed — ${String(order.order_ref)}`,
+              html: `<p>Hi ${escapeHtml(order.customer_name)},</p><p>Your payment for order <strong>${escapeHtml(order.order_ref)}</strong> has been received. Total: <strong>${escapeHtml(order.currency_paid)} ${escapeHtml(order.total_charged)}</strong>.</p>`,
             }),
           });
         } catch {

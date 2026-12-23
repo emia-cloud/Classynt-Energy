@@ -58,14 +58,14 @@ export function OrderConfirmationView({
         </p>
 
         {createdAccountEmail && (
-          <div className="mt-4 rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-xs text-ink">
+          <div className="mt-4 rounded-xl border border-accent bg-well px-4 py-3 text-xs text-ink">
             Your customer account for <strong>{createdAccountEmail}</strong> has been created. Sign in
             anytime under <strong>Account</strong> to view order history and saved addresses.
           </div>
         )}
 
         {bankTransfer && (
-          <div className="mt-6 rounded-2xl border border-line bg-well/60 p-5 text-sm space-y-2">
+          <div className="mt-6 rounded-2xl border border-line bg-well p-5 text-sm space-y-2">
             <p className="font-display font-semibold text-ink">Bank Transfer Instructions</p>
             {settings.bankName && (
               <p className="text-xs text-ink-secondary">
