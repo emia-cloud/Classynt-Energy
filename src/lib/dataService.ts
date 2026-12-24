@@ -87,12 +87,31 @@ function upgradeLegacySettings(s: StoreSettings): StoreSettings {
       resolvedStoryImg,
     );
 
+  const resolvedHeroImg = resolveMediaUrl(s.heroImageUrl);
+  const isLegacyHeroSystems =
+    !resolvedHeroImg ||
+    /hero_solar_systems|\/assets\/solar-hero\.jpg/i.test(resolvedHeroImg);
+
+  const upgradedSlides = (s.heroSlides ?? []).map((slide, idx) => {
+    const resolvedSlideImg = resolveMediaUrl(slide.imageUrl);
+    const shouldReplaceSlide1 =
+      !resolvedSlideImg ||
+      /hero_solar_systems|\/assets\/solar-hero\.jpg/i.test(resolvedSlideImg) ||
+      (idx === 0 && slide.id === 'slide-1' && /hero_solar_living_room/i.test(resolvedSlideImg));
+    return {
+      ...slide,
+      imageUrl: shouldReplaceSlide1 ? HERO_SYSTEMS_IMAGE : resolvedSlideImg,
+    };
+  });
+
   return {
     ...s,
     supportEmail:
       !email || email.toLowerCase() === 'support@jeohelios.com'
         ? INITIAL_SETTINGS.supportEmail
         : email,
+    heroImageUrl: isLegacyHeroSystems ? HERO_SYSTEMS_IMAGE : resolvedHeroImg,
+    heroSlides: upgradedSlides.length > 0 ? upgradedSlides : INITIAL_SETTINGS.heroSlides,
     storyImageUrl: isHeroImageOnStory ? TRANSITION_STORY_IMAGE : resolvedStoryImg,
     storyEyebrow: isLegacyEyebrow ? INITIAL_SETTINGS.storyEyebrow : eyebrow,
     storyHeadline: isLegacyHeadline ? INITIAL_SETTINGS.storyHeadline : headline,

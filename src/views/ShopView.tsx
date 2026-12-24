@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -669,34 +670,37 @@ export function ShopView({
       </div>
 
       {/* Mobile Filter Drawer */}
-      {mobileFiltersOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end lg:hidden" role="dialog" aria-modal="true">
-          <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-            onClick={() => setMobileFiltersOpen(false)}
-          />
-          <aside className="relative flex h-full w-full max-w-xs flex-col bg-surface p-6 text-ink shadow-2xl overflow-y-auto animate-drawer-in">
-            <div className="mb-5 flex items-center justify-between border-b border-line pb-4">
-              <h2 className="font-display text-base font-semibold">Filters</h2>
+      {mobileFiltersOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9990] flex justify-end lg:hidden" role="dialog" aria-modal="true">
+            <div
+              className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+              onClick={() => setMobileFiltersOpen(false)}
+            />
+            <aside className="relative flex h-full w-full max-w-xs flex-col bg-surface p-6 text-ink shadow-2xl overflow-y-auto animate-drawer-in">
+              <div className="mb-5 flex items-center justify-between border-b border-line pb-4">
+                <h2 className="font-display text-base font-semibold">Filters</h2>
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-well cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {FiltersBody}
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-well cursor-pointer"
+                className="mt-6 min-h-[44px] w-full rounded-full bg-ink text-xs font-medium text-canvas cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                Show {filtered.length} products
               </button>
-            </div>
-            {FiltersBody}
-            <button
-              type="button"
-              onClick={() => setMobileFiltersOpen(false)}
-              className="mt-6 min-h-[44px] w-full rounded-full bg-ink text-xs font-medium text-canvas cursor-pointer"
-            >
-              Show {filtered.length} products
-            </button>
-          </aside>
-        </div>
-      )}
+            </aside>
+          </div>,
+          document.body,
+        )}
     </main>
   );
 }

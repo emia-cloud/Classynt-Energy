@@ -1,5 +1,5 @@
 import heroSolarLivingRoom from '../assets/images/hero_solar_living_room_1797808477065.jpg';
-import heroSolarSystems from '../assets/images/hero_solar_systems_1797824105274.jpg';
+import heroSolarSystems from '../assets/images/hero_solar_balanced_1798070373516.jpg';
 import heroAfricaRooftop from '../assets/images/hero_africa_rooftop_1797824126247.jpg';
 import storySolarLifestyle from '../assets/images/story_solar_lifestyle_1797808476549.jpg';
 import productSolarFan from '../assets/images/product_solar_fan_1797808475418.jpg';
@@ -27,6 +27,8 @@ export const IMG_GUIDE_EXPLAINED = guideSolarExplained;
 
 const LEGACY_ASSET_MAP: Record<string, string> = {
   '/src/assets/images/hero_solar_living_room_1797808477065.jpg': HERO_IMAGE,
+  '/src/assets/images/hero_solar_systems_1797824105274.jpg': HERO_SYSTEMS_IMAGE,
+  '/src/assets/images/hero_solar_balanced_1798070373516.jpg': HERO_SYSTEMS_IMAGE,
   '/src/assets/images/story_solar_lifestyle_1797808476549.jpg': STORY_IMAGE,
   '/src/assets/images/story_classynt_transition_1798067249064.jpg': TRANSITION_STORY_IMAGE,
   '/src/assets/images/story_transition_simple_1798067544026.jpg': TRANSITION_STORY_IMAGE,

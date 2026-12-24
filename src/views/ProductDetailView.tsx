@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type TouchEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Box,
@@ -365,7 +366,7 @@ export function ProductDetailView({
                     </div>
                   }
                 >
-                  <Product3DViewer product={product} activeVariantId={selectedVariantId} />
+                  <Product3DViewer product={product} />
                 </Suspense>
               </SectionErrorBoundary>
             ) : (
@@ -1076,67 +1077,72 @@ export function ProductDetailView({
           </button>
         </div>
       </div>
-      {/* Fullscreen Image Zoom Lightbox */}
-      {lightboxOpen && gallery[activeImgIdx] && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Product image viewer"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/92 p-4 no-print"
-          onClick={() => setLightboxOpen(false)}
-          onTouchStart={handleGalleryTouchStart}
-          onTouchEnd={handleGalleryTouchEnd}
-        >
-          <button
-            type="button"
+      {/* Fullscreen Image Zoom Lightbox (portaled to body to escape transform containing blocks) */}
+      {lightboxOpen &&
+        gallery[activeImgIdx] &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Product image viewer"
+            className="fixed inset-0 z-[9999] flex h-[100dvh] w-screen items-center justify-center bg-black/95 p-4 no-print"
             onClick={() => setLightboxOpen(false)}
-            aria-label="Close fullscreen view"
-            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
+            onTouchStart={handleGalleryTouchStart}
+            onTouchEnd={handleGalleryTouchEnd}
           >
-            <X className="h-5 w-5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close fullscreen view"
+              className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
 
-          {gallery.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  showPrevImage();
-                }}
-                aria-label="Previous image"
-                className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer sm:left-6"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  showNextImage();
-                }}
-                aria-label="Next image"
-                className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer sm:right-6"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </>
-          )}
+            {gallery.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    showPrevImage();
+                  }}
+                  aria-label="Previous image"
+                  className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer sm:left-6"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    showNextImage();
+                  }}
+                  aria-label="Next image"
+                  className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer sm:right-6"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </>
+            )}
 
-          <img
-            src={resolveMediaUrl(gallery[activeImgIdx])}
-            alt={`${product.title} enlarged`}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain"
-          />
+            <img
+              src={resolveMediaUrl(gallery[activeImgIdx])}
+              alt={`${product.title} enlarged`}
+              referrerPolicy="no-referrer"
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[82dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+            />
 
-          {gallery.length > 1 && (
-            <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-3.5 py-1 font-mono text-xs text-white tabular-nums">
-              {activeImgIdx + 1} / {gallery.length}
-            </span>
-          )}
-        </div>
-      )}
+            {gallery.length > 1 && (
+              <span className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white/15 px-3.5 py-1 font-mono text-xs text-white tabular-nums">
+                {activeImgIdx + 1} / {gallery.length}
+              </span>
+            )}
+          </div>,
+          document.body,
+        )}
     </main>
   );
 }

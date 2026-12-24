@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Layers, Play, RotateCcw, Square } from 'lucide-react';
-import type { Product, ProductCategory } from '../../types';
+import { RotateCcw } from 'lucide-react';
+import type { Product } from '../../types';
 import {
   buildHardwareAssemblyForCategory,
   createSharedHardwareResources,
@@ -11,27 +11,6 @@ import {
 } from '../../lib/three/hardwareBuilders';
 import { loadCustomGlbAssembly } from '../../lib/three/glbLoader';
 import { createContactShadowTexture } from '../../lib/three/textures';
-import { getProductFinishes, type FinishPreset } from '../../lib/three/variantFinish';
-
-type AnglePreset = 'hero' | 'front' | 'side' | 'top' | 'back';
-
-const ANGLE_PRESETS: Array<{ id: AnglePreset; label: string }> = [
-  { id: 'hero', label: '3/4' },
-  { id: 'front', label: 'Front' },
-  { id: 'side', label: 'Side' },
-  { id: 'top', label: 'Top' },
-  { id: 'back', label: 'Back' },
-];
-
-const DEMO_LABELS: Record<ProductCategory, string> = {
-  solar_fans: 'Run Fan',
-  routers: 'Test Signal',
-  power_banks: 'Demo Wings',
-  speakers: 'Pulse Audio',
-  lighting: 'Light On',
-};
-
-const _camDir = new THREE.Vector3();
 
 function detectSoftwareWebgl(): boolean {
   try {
@@ -48,19 +27,8 @@ function detectSoftwareWebgl(): boolean {
   }
 }
 
-function getPresetPosition(preset: AnglePreset, centerY: number, dist: number): THREE.Vector3 {
-  switch (preset) {
-    case 'front':
-      return new THREE.Vector3(0, centerY + dist * 0.14, dist);
-    case 'side':
-      return new THREE.Vector3(dist, centerY + dist * 0.16, dist * 0.08);
-    case 'top':
-      return new THREE.Vector3(0, centerY + dist * 1.15, dist * 0.34);
-    case 'back':
-      return new THREE.Vector3(0, centerY + dist * 0.18, -dist);
-    default:
-      return new THREE.Vector3(dist * 0.62, centerY + dist * 0.32, dist * 0.82);
-  }
+function getHeroPosition(centerY: number, dist: number): THREE.Vector3 {
+  return new THREE.Vector3(dist * 0.62, centerY + dist * 0.32, dist * 0.82);
 }
 
 interface Product3DViewerProps {
@@ -68,70 +36,27 @@ interface Product3DViewerProps {
   activeVariantId?: string | null;
 }
 
-export function Product3DViewer({ product, activeVariantId }: Product3DViewerProps) {
+export function Product3DViewer({ product }: Product3DViewerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [anglePreset, setAnglePreset] = useState<AnglePreset>('hero');
-  const [demoActive, setDemoActive] = useState(false);
-  const [explodeValue, setExplodeValue] = useState(0);
-  const [modelStatus, setModelStatus] = useState<'procedural' | 'loading_glb' | 'custom_glb'>(
-    product.model3dUrl?.trim() ? 'loading_glb' : 'procedural',
+  const customUrl = (product.model3dUrl ?? '').trim();
+  const hasCustomModel = customUrl.length > 0;
+
+  const [modelStatus, setModelStatus] = useState<'procedural' | 'loading_glb' | 'custom_glb' | 'error'>(
+    hasCustomModel ? 'loading_glb' : 'procedural',
   );
   const [customModelError, setCustomModelError] = useState<string | null>(null);
   const [webglError, setWebglError] = useState(false);
-
-  const finishes = useMemo(() => getProductFinishes(product), [product]);
-  const [selectedFinish, setSelectedFinish] = useState<FinishPreset | null>(
-    () => finishes[0] ?? null,
-  );
-
-  useEffect(() => {
-    const matched = activeVariantId
-      ? finishes.find((f) => f.variant?.id === activeVariantId)
-      : undefined;
-    setSelectedFinish(matched ?? finishes[0] ?? null);
-  }, [activeVariantId, finishes]);
-
-  useEffect(() => {
-    setAnglePreset('hero');
-    setDemoActive(false);
-    setExplodeValue(0);
-    setModelStatus(product.model3dUrl?.trim() ? 'loading_glb' : 'procedural');
-    setCustomModelError(null);
-  }, [product.id, product.model3dUrl]);
-
-  // Live state refs consumed by WebGL engine without rebuilding canvas
-  const stateRef = useRef<{
-    demoActive: boolean;
-    targetExplode: number;
-    finish: FinishPreset | null;
-    angleRequest: AnglePreset | null;
-  }>({
-    demoActive: false,
-    targetExplode: 0,
-    finish: finishes[0] ?? null,
-    angleRequest: 'hero',
-  });
+  const [retryCount, setRetryCount] = useState(0);
 
   const controllerRef = useRef<{
-    triggerCamera: (preset: AnglePreset) => void;
-    applyFinish: (finish: FinishPreset | null) => void;
+    resetCamera: () => void;
     requestDraw: () => void;
   } | null>(null);
 
   useEffect(() => {
-    stateRef.current.demoActive = demoActive;
-    controllerRef.current?.requestDraw();
-  }, [demoActive]);
-
-  useEffect(() => {
-    stateRef.current.targetExplode = explodeValue;
-    controllerRef.current?.requestDraw();
-  }, [explodeValue]);
-
-  useEffect(() => {
-    stateRef.current.finish = selectedFinish;
-    controllerRef.current?.applyFinish(selectedFinish);
-  }, [selectedFinish]);
+    setModelStatus(hasCustomModel ? 'loading_glb' : 'procedural');
+    setCustomModelError(null);
+  }, [product.id, customUrl, hasCustomModel, retryCount]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -159,7 +84,6 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
     let frameId = 0;
     let renderBusy = false;
     let renderDirty = false;
-    let currentExplode = 0;
     let cameraGliding = false;
     let centerY = 0.34;
     let fitDistance = 1.45;
@@ -230,7 +154,7 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
       controls.enablePan = false;
       controls.maxPolarAngle = Math.PI * 0.49;
       controls.minPolarAngle = 0.12;
-      controls.minDistance = 0.6;
+      controls.minDistance = 0.55;
       controls.maxDistance = 4.2;
 
       const pmrem = new THREE.PMREMGenerator(renderer);
@@ -259,7 +183,6 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
       rimLight.position.set(-2.5, 2.1, -2.6);
       scene.add(rimLight);
 
-      // Pedestal stage
       plinthGeo = new THREE.CylinderGeometry(0.68, 0.72, 0.06, 48);
       plinthMat = new THREE.MeshStandardMaterial({
         color: 0xe6e7e3,
@@ -284,8 +207,6 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
       contactPlane.position.y = 0.002;
       scene.add(contactPlane);
 
-      const maxAniso = renderer.capabilities.getMaxAnisotropy();
-      sharedRes = createSharedHardwareResources(maxAniso, isSoftwareGl);
       const holder = new THREE.Group();
       scene.add(holder);
 
@@ -310,7 +231,7 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
         centerY = Math.max(0.22, boundsSize.y * 0.48);
         fitDistance = Math.max(1.25, maxSpan * 1.95);
         desiredTarget.set(0, centerY, 0);
-        desiredCamPos.copy(getPresetPosition('hero', centerY, fitDistance));
+        desiredCamPos.copy(getHeroPosition(centerY, fitDistance));
         controls!.target.copy(desiredTarget);
         camera.position.copy(desiredCamPos);
         controls!.update();
@@ -323,23 +244,18 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
         }
         assembly = next;
         holder.add(next.root);
-        if (stateRef.current.finish) {
-          next.applyFinish(stateRef.current.finish);
-        }
-        next.setExplode(currentExplode);
         frameBounds(next.boundsSize);
+        if (!isSoftwareGl) {
+          try {
+            renderer?.compile(scene, camera);
+          } catch {
+            // Lazy compile on render if driver rejects pre-warm
+          }
+        }
       };
 
-      const initialAsm = buildHardwareAssemblyForCategory(product.category, product, sharedRes);
-      mountAssembly(initialAsm);
-      if (!isSoftwareGl) {
-        try {
-          renderer.compile(scene, camera);
-        } catch {
-          // Compile lazily on first frame if mobile driver rejects pre-warm
-        }
-      }
-
+      // Frame stage initially while model loads
+      frameBounds(new THREE.Vector3(0.6, 0.65, 0.6));
       setWebglError(false);
 
       const afterDraw = (cb: () => void) => {
@@ -367,24 +283,7 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
         if (disposed || !renderer || !controls) return;
         renderDirty = false;
         const delta = Math.min(clock.getDelta(), 0.05);
-        const elapsed = clock.elapsedTime;
-        const dark = document.documentElement.classList.contains('dark');
-
-        let keepAnimating = stateRef.current.demoActive;
-
-        if (Math.abs(currentExplode - stateRef.current.targetExplode) > 0.002) {
-          currentExplode = THREE.MathUtils.damp(
-            currentExplode,
-            stateRef.current.targetExplode,
-            8,
-            delta,
-          );
-          assembly?.setExplode(currentExplode);
-          keepAnimating = true;
-        } else if (currentExplode !== stateRef.current.targetExplode) {
-          currentExplode = stateRef.current.targetExplode;
-          assembly?.setExplode(currentExplode);
-        }
+        let keepAnimating = false;
 
         if (cameraGliding) {
           const lambda = 7.5;
@@ -404,16 +303,7 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
           }
         }
 
-        assembly?.updateDemo(elapsed, delta, stateRef.current.demoActive, dark);
-
-        const dampingChanged = controls.update();
-        if (dampingChanged && controls.enableDamping) {
-          const dist = _camDir.subVectors(camera.position, desiredCamPos).lengthSq();
-          if (cameraGliding || dist > 0.0001) {
-            // OrbitControls update returns true during active damping
-          }
-        }
-
+        controls.update();
         renderer.render(scene, camera);
 
         const finishTick = () => {
@@ -441,10 +331,11 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
         frameId = requestAnimationFrame(stepFrame);
       }
 
-      if (product.model3dUrl?.trim()) {
+      if (hasCustomModel) {
+        // Never mount fallback standing fan when a custom .glb URL is configured
         setModelStatus('loading_glb');
         setCustomModelError(null);
-        void loadCustomGlbAssembly(product.model3dUrl)
+        void loadCustomGlbAssembly(customUrl)
           .then((glbAsm) => {
             if (disposed) {
               glbAsm.dispose();
@@ -457,28 +348,26 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
           })
           .catch((err) => {
             if (!disposed) {
-              setModelStatus('procedural');
-              const msg = err instanceof Error ? err.message : 'Unable to decode custom 3D model.';
-              setCustomModelError(msg.slice(0, 140));
+              setModelStatus('error');
+              const msg = err instanceof Error ? err.message : 'Unable to load 3D model file.';
+              setCustomModelError(msg);
             }
           });
       } else {
+        const maxAniso = renderer.capabilities.getMaxAnisotropy();
+        sharedRes = createSharedHardwareResources(maxAniso, isSoftwareGl);
+        const fallbackAsm = buildHardwareAssemblyForCategory(product.category, product, sharedRes);
+        mountAssembly(fallbackAsm);
         setModelStatus('procedural');
         setCustomModelError(null);
       }
 
       controllerRef.current = {
-        triggerCamera: (preset) => {
+        resetCamera: () => {
           desiredTarget.set(0, centerY, 0);
-          desiredCamPos.copy(getPresetPosition(preset, centerY, fitDistance));
+          desiredCamPos.copy(getHeroPosition(centerY, fitDistance));
           cameraGliding = true;
           requestDraw();
-        },
-        applyFinish: (finish) => {
-          if (finish && assembly) {
-            assembly.applyFinish(finish);
-            requestDraw();
-          }
         },
         requestDraw,
       };
@@ -533,11 +422,11 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
     }
 
     return cleanup;
-  }, [product]);
+  }, [product.id, product.category, customUrl, hasCustomModel, retryCount]);
 
   if (webglError) {
     return (
-      <div className="flex h-[420px] flex-col items-center justify-center rounded-3xl border border-line bg-well px-6 text-center">
+      <div className="flex h-[380px] flex-col items-center justify-center rounded-3xl border border-line bg-well px-6 text-center sm:h-[460px]">
         <p className="font-display text-base font-semibold text-ink">3D preview unavailable</p>
         <p className="mt-1 max-w-sm text-xs text-muted">
           Your browser does not support WebGL acceleration right now. Switch back to Photos above to inspect all product angles.
@@ -547,125 +436,50 @@ export function Product3DViewer({ product, activeVariantId }: Product3DViewerPro
   }
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-line bg-well">
-      <div className="relative h-[380px] w-full sm:h-[460px]">
-        <div ref={mountRef} className="h-full w-full" />
+    <div className="relative h-[380px] w-full overflow-hidden rounded-3xl border border-line bg-well sm:h-[460px]">
+      <div ref={mountRef} className="h-full w-full" />
 
-        <div className="pointer-events-none absolute left-3.5 top-3.5 flex max-w-[70%] flex-col items-start gap-1.5">
-          <span className="rounded-full border border-line bg-surface/90 px-3 py-1 text-[11px] font-medium text-ink">
-            {modelStatus === 'loading_glb'
-              ? 'Loading 3D scan...'
-              : modelStatus === 'custom_glb'
-                ? 'Exact 3D Scan · Drag to orbit'
-                : 'Interactive 3D · Drag to orbit'}
-          </span>
-          {customModelError && (
-            <span className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-2.5 py-1 text-[10px] leading-snug text-[#92400E] shadow-sm dark:border-[#78350F] dark:bg-[#2B1F0A] dark:text-[#FCD34D]">
-              Showing standard model — custom 3D file failed: {customModelError}
-            </span>
-          )}
+      {modelStatus === 'loading_glb' && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-well/65 backdrop-blur-[2px]">
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-line-strong border-t-ink" />
+          <p className="mt-3 text-xs font-medium text-ink">Loading 3D model...</p>
         </div>
+      )}
 
-        <button
-          type="button"
-          onClick={() => {
-            setAnglePreset('hero');
-            controllerRef.current?.triggerCamera('hero');
-          }}
-          aria-label="Reset 3D camera"
-          className="absolute right-3.5 top-3.5 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface/90 px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>Reset</span>
-        </button>
-      </div>
+      {modelStatus === 'error' && customModelError && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-well/95 px-6 text-center">
+          <p className="font-display text-base font-semibold text-ink">Could not load 3D model</p>
+          <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted">{customModelError}</p>
+          <button
+            type="button"
+            onClick={() => setRetryCount((c) => c + 1)}
+            className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-ink px-4 text-xs font-medium text-canvas hover:opacity-90 cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Retry 3D Model</span>
+          </button>
+        </div>
+      )}
 
-      {/* Unified non-occluding control bar below canvas */}
-      <div className="flex flex-col gap-3 border-t border-line bg-surface p-3.5 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1 overflow-x-auto">
-            {ANGLE_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setAnglePreset(p.id);
-                  controllerRef.current?.triggerCamera(p.id);
-                }}
-                className={`min-h-[32px] rounded-full px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  anglePreset === p.id
-                    ? 'bg-ink text-canvas'
-                    : 'border border-line bg-well text-ink-secondary hover:text-ink'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+      {modelStatus !== 'error' && (
+        <>
+          <div className="pointer-events-none absolute left-3.5 top-3.5">
+            <span className="rounded-full border border-line bg-surface/90 px-3 py-1 text-[11px] font-medium text-ink">
+              {modelStatus === 'loading_glb' ? 'Loading 3D...' : 'Drag to rotate · Pinch/scroll to zoom'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDemoActive((prev) => !prev)}
-              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                demoActive
-                  ? 'bg-accent text-white'
-                  : 'border border-line bg-well text-ink hover:border-ink'
-              }`}
-            >
-              {demoActive ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              <span>{demoActive ? 'Stop Demo' : DEMO_LABELS[product.category]}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <label className="flex flex-1 items-center gap-2.5 text-xs text-ink-secondary">
-            <Layers className="h-3.5 w-3.5 shrink-0 text-accent" />
-            <span className="shrink-0 font-medium text-ink">Explode</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={explodeValue}
-              onChange={(e) => setExplodeValue(Number(e.target.value))}
-              aria-label="Explode hardware layers"
-              className="h-1.5 w-full cursor-pointer accent-ink"
-            />
-            <span className="w-8 text-right font-mono text-[11px] text-muted tabular-nums">
-              {Math.round(explodeValue * 100)}%
-            </span>
-          </label>
-
-          {finishes.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {finishes.map((finish) => {
-                const active = selectedFinish?.id === finish.id;
-                return (
-                  <button
-                    key={finish.id}
-                    type="button"
-                    onClick={() => setSelectedFinish(finish)}
-                    title={finish.label}
-                    className={`inline-flex min-h-[28px] items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'border-accent bg-well text-ink'
-                        : 'border-line bg-surface text-muted hover:text-ink'
-                    }`}
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full border border-black/15"
-                      style={{ backgroundColor: finish.swatchHex }}
-                    />
-                    <span className="max-w-[110px] truncate">{finish.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+          <button
+            type="button"
+            onClick={() => controllerRef.current?.resetCamera()}
+            aria-label="Reset 3D camera"
+            className="absolute right-3.5 top-3.5 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface/90 px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset</span>
+          </button>
+        </>
+      )}
     </div>
   );
 }

@@ -1343,10 +1343,18 @@ export function ProductEditorDrawer({
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploadingModel3d || uploading || uploadingDescImage}
                 className="min-h-[42px] rounded-full bg-ink px-6 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
-                {saving ? 'Saving...' : isNew ? 'Create Product' : 'Save Changes'}
+                {uploadingModel3d
+                  ? 'Uploading 3D...'
+                  : uploading || uploadingDescImage
+                    ? 'Uploading image...'
+                    : saving
+                      ? 'Saving...'
+                      : isNew
+                        ? 'Create Product'
+                        : 'Save Changes'}
               </button>
             </div>
           </div>

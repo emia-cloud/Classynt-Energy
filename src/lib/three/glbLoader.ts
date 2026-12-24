@@ -46,7 +46,55 @@ export async function loadCustomGlbAssembly(url: string): Promise<HardwareAssemb
   }
 
   const loader = await getGltfLoader();
-  const gltf = await loader.loadAsync(trimmed);
+
+  let buffer: ArrayBuffer;
+  try {
+    const fetchOpts: RequestInit = trimmed.startsWith('data:')
+      ? {}
+      : { mode: 'cors', cache: 'no-store' };
+    const res = await fetch(trimmed, fetchOpts);
+    if (!res.ok) {
+      throw new Error(`3D model download failed (HTTP ${res.status}). Verify the Storage bucket is public.`);
+    }
+    buffer = await res.arrayBuffer();
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('3D model')) throw err;
+    throw new Error(
+      err instanceof Error
+        ? `Could not fetch 3D model (${err.message}). Check network or CORS settings.`
+        : 'Could not download 3D model file.',
+    );
+  }
+
+  if (buffer.byteLength < 12) {
+    throw new Error('Uploaded 3D file is empty or incomplete.');
+  }
+
+  // Detect JSON or HTML error payloads masquerading as a .glb/.gltf download
+  const headerView = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 256));
+  const isGlbBinary =
+    headerView[0] === 0x67 && // 'g'
+    headerView[1] === 0x6c && // 'l'
+    headerView[2] === 0x54 && // 'T'
+    headerView[3] === 0x46;   // 'F'
+
+  if (!isGlbBinary) {
+    const headText = new TextDecoder().decode(headerView).trimStart();
+    if (headText.startsWith('<')) {
+      throw new Error('The 3D link returned an HTML page instead of a .glb model file.');
+    }
+    if (headText.startsWith('{') && !headText.includes('"asset"')) {
+      throw new Error('Storage returned an error instead of the .glb file. Check bucket public access.');
+    }
+  }
+
+  let resourcePath = '';
+  if (!trimmed.startsWith('data:')) {
+    const slashIdx = trimmed.lastIndexOf('/');
+    resourcePath = slashIdx >= 0 ? trimmed.slice(0, slashIdx + 1) : '';
+  }
+
+  const gltf = await loader.parseAsync(buffer, resourcePath);
   const model = gltf.scene;
 
   // Normalize scale (~0.82m showroom footprint) and anchor bottom-center at y = 0
@@ -90,27 +138,7 @@ export async function loadCustomGlbAssembly(url: string): Promise<HardwareAssemb
     });
   });
 
-  // Auto-generate explode layers from immediate top-level child parts of the GLTF scene
   const layers: ExplodableLayer[] = [];
-  const subParts = model.children.length > 1 ? model.children : [];
-  subParts.slice(0, 8).forEach((part, idx) => {
-    const pBox = new THREE.Box3().setFromObject(part);
-    const pCenter = new THREE.Vector3();
-    pBox.getCenter(pCenter);
-    const dir = pCenter.clone().sub(new THREE.Vector3(0, size.y * 0.4, 0));
-    if (dir.lengthSq() < 0.001) {
-      dir.set(0, idx * 0.12 + 0.1, 0);
-    } else {
-      dir.normalize().multiplyScalar(0.24);
-    }
-    layers.push({
-      object: part,
-      basePos: part.position.clone(),
-      explodeOffset: dir,
-      label: part.name || `Component ${idx + 1}`,
-    });
-  });
-
   let mixer: THREE.AnimationMixer | null = null;
   if (gltf.animations && gltf.animations.length > 0) {
     mixer = new THREE.AnimationMixer(model);
