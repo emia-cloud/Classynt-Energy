@@ -34,9 +34,10 @@ function getHeroPosition(centerY: number, dist: number): THREE.Vector3 {
 interface Product3DViewerProps {
   product: Product;
   activeVariantId?: string | null;
+  onBackToPhotos?: () => void;
 }
 
-export function Product3DViewer({ product }: Product3DViewerProps) {
+export function Product3DViewer({ product, onBackToPhotos }: Product3DViewerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const customUrl = (product.model3dUrl ?? '').trim();
   const hasCustomModel = customUrl.length > 0;
@@ -358,9 +359,11 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
           })
           .catch((err) => {
             if (!disposed) {
+              console.warn('[3D Viewer] Failed to load model:', err);
               setModelStatus('error');
-              const msg = err instanceof Error ? err.message : 'Unable to load 3D model file.';
-              setCustomModelError(msg);
+              setCustomModelError(
+                'Switch back to Photos to inspect every angle, or tap Try Again.',
+              );
             }
           });
       } else {
@@ -461,30 +464,33 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
       {modelStatus === 'error' && customModelError && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#f2f3f2] px-6 text-center dark:bg-[#1c2027]">
           <p className="font-display text-base font-semibold text-[#121417] dark:text-[#f3f5f7]">
-            Could not load 3D model
+            3D preview unavailable right now
           </p>
-          <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#5c6268] dark:text-[#919aa8]">
+          <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#5c6268] dark:text-[#919aa8]">
             {customModelError}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            {onBackToPhotos && (
+              <button
+                type="button"
+                onClick={onBackToPhotos}
+                className="inline-flex min-h-[38px] items-center rounded-full bg-[#121417] px-4 text-xs font-medium text-[#f8f9f8] hover:opacity-90 dark:bg-[#f3f5f7] dark:text-[#0c0e11] cursor-pointer"
+              >
+                Back to Photos
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setRetryCount((c) => c + 1)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#121417] px-4 text-xs font-medium text-[#f8f9f8] hover:opacity-90 dark:bg-[#f3f5f7] dark:text-[#0c0e11] cursor-pointer"
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-xs font-medium cursor-pointer ${
+                onBackToPhotos
+                  ? 'border border-[#cdd1cc] bg-white text-[#121417] hover:border-[#121417] dark:border-[#373f4c] dark:bg-[#14171c] dark:text-[#f3f5f7] dark:hover:border-[#f3f5f7]'
+                  : 'bg-[#121417] text-[#f8f9f8] hover:opacity-90 dark:bg-[#f3f5f7] dark:text-[#0c0e11]'
+              }`}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Retry 3D Model</span>
+              <span>Try Again</span>
             </button>
-            {/^https:\/\//i.test(customUrl) && (
-              <a
-                href={customUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[38px] items-center rounded-full border border-[#cdd1cc] bg-white px-4 text-xs font-medium text-[#121417] hover:border-[#121417] dark:border-[#373f4c] dark:bg-[#14171c] dark:text-[#f3f5f7] dark:hover:border-[#f3f5f7]"
-              >
-                Open file directly
-              </a>
-            )}
           </div>
         </div>
       )}

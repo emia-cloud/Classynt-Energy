@@ -366,7 +366,10 @@ export function ProductDetailView({
                     </div>
                   }
                 >
-                  <Product3DViewer product={product} />
+                  <Product3DViewer
+                    product={product}
+                    onBackToPhotos={() => setMediaMode('photos')}
+                  />
                 </Suspense>
               </SectionErrorBoundary>
             ) : (
