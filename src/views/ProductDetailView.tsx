@@ -428,7 +428,7 @@ export function ProductDetailView({
                           type="button"
                           onClick={showPrevImage}
                           aria-label="Previous image"
-                          className="absolute left-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-sm backdrop-blur-xs transition-opacity hover:bg-surface sm:opacity-85 sm:group-hover:opacity-100 cursor-pointer"
+                          className="absolute left-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#e4e6e3] bg-[rgba(255,255,255,0.92)] text-[#121417] shadow-sm transition-opacity hover:bg-white dark:border-[#272c35] dark:bg-[rgba(20,23,28,0.92)] dark:text-[#f3f5f7] dark:hover:bg-[#14171c] sm:opacity-85 sm:group-hover:opacity-100 cursor-pointer"
                         >
                           <ChevronLeft className="h-4 w-4" />
                         </button>
@@ -436,7 +436,7 @@ export function ProductDetailView({
                           type="button"
                           onClick={showNextImage}
                           aria-label="Next image"
-                          className="absolute right-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-sm backdrop-blur-xs transition-opacity hover:bg-surface sm:opacity-85 sm:group-hover:opacity-100 cursor-pointer"
+                          className="absolute right-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#e4e6e3] bg-[rgba(255,255,255,0.92)] text-[#121417] shadow-sm transition-opacity hover:bg-white dark:border-[#272c35] dark:bg-[rgba(20,23,28,0.92)] dark:text-[#f3f5f7] dark:hover:bg-[#14171c] sm:opacity-85 sm:group-hover:opacity-100 cursor-pointer"
                         >
                           <ChevronRight className="h-4 w-4" />
                         </button>

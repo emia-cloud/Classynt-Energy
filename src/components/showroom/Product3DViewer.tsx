@@ -44,6 +44,7 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
   const [modelStatus, setModelStatus] = useState<'procedural' | 'loading_glb' | 'custom_glb' | 'error'>(
     hasCustomModel ? 'loading_glb' : 'procedural',
   );
+  const [loadingLabel, setLoadingLabel] = useState('Loading 3D model...');
   const [customModelError, setCustomModelError] = useState<string | null>(null);
   const [webglError, setWebglError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -55,6 +56,7 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
 
   useEffect(() => {
     setModelStatus(hasCustomModel ? 'loading_glb' : 'procedural');
+    setLoadingLabel('Loading 3D model...');
     setCustomModelError(null);
   }, [product.id, customUrl, hasCustomModel, retryCount]);
 
@@ -157,10 +159,15 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
       controls.minDistance = 0.55;
       controls.maxDistance = 4.2;
 
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environment = envTex;
-      pmrem.dispose();
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environment = envTex;
+        pmrem.dispose();
+      } catch {
+        // Low-memory / Low Power Mode GPUs can still render with directional + hemisphere lights
+        envTex = null;
+      }
 
       const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.3);
       keyLight.position.set(2.4, 3.8, 2.8);
@@ -334,8 +341,11 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
       if (hasCustomModel) {
         // Never mount fallback standing fan when a custom .glb URL is configured
         setModelStatus('loading_glb');
+        setLoadingLabel('Loading 3D model...');
         setCustomModelError(null);
-        void loadCustomGlbAssembly(customUrl)
+        void loadCustomGlbAssembly(customUrl, (stage) => {
+          if (!disposed) setLoadingLabel(stage);
+        })
           .then((glbAsm) => {
             if (disposed) {
               glbAsm.dispose();
@@ -440,31 +450,49 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
       <div ref={mountRef} className="h-full w-full" />
 
       {modelStatus === 'loading_glb' && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-well/65 backdrop-blur-[2px]">
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-line-strong border-t-ink" />
-          <p className="mt-3 text-xs font-medium text-ink">Loading 3D model...</p>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[rgba(242,243,242,0.82)] px-6 text-center dark:bg-[rgba(21,24,28,0.84)]">
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#cdd1cc] border-t-[#121417] dark:border-[#373f4c] dark:border-t-[#f3f5f7]" />
+          <p className="mt-3 text-xs font-medium text-[#121417] dark:text-[#f3f5f7]">
+            {loadingLabel}
+          </p>
         </div>
       )}
 
       {modelStatus === 'error' && customModelError && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-well/95 px-6 text-center">
-          <p className="font-display text-base font-semibold text-ink">Could not load 3D model</p>
-          <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted">{customModelError}</p>
-          <button
-            type="button"
-            onClick={() => setRetryCount((c) => c + 1)}
-            className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-ink px-4 text-xs font-medium text-canvas hover:opacity-90 cursor-pointer"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Retry 3D Model</span>
-          </button>
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#f2f3f2] px-6 text-center dark:bg-[#1c2027]">
+          <p className="font-display text-base font-semibold text-[#121417] dark:text-[#f3f5f7]">
+            Could not load 3D model
+          </p>
+          <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#5c6268] dark:text-[#919aa8]">
+            {customModelError}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setRetryCount((c) => c + 1)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#121417] px-4 text-xs font-medium text-[#f8f9f8] hover:opacity-90 dark:bg-[#f3f5f7] dark:text-[#0c0e11] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Retry 3D Model</span>
+            </button>
+            {/^https:\/\//i.test(customUrl) && (
+              <a
+                href={customUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[38px] items-center rounded-full border border-[#cdd1cc] bg-white px-4 text-xs font-medium text-[#121417] hover:border-[#121417] dark:border-[#373f4c] dark:bg-[#14171c] dark:text-[#f3f5f7] dark:hover:border-[#f3f5f7]"
+              >
+                Open file directly
+              </a>
+            )}
+          </div>
         </div>
       )}
 
       {modelStatus !== 'error' && (
         <>
           <div className="pointer-events-none absolute left-3.5 top-3.5">
-            <span className="rounded-full border border-line bg-surface/90 px-3 py-1 text-[11px] font-medium text-ink">
+            <span className="inline-block rounded-full border border-[#e4e6e3] bg-white px-3 py-1 text-[11px] font-medium text-[#121417] shadow-sm dark:border-[#272c35] dark:bg-[#14171c] dark:text-[#f3f5f7]">
               {modelStatus === 'loading_glb' ? 'Loading 3D...' : 'Drag to rotate · Pinch/scroll to zoom'}
             </span>
           </div>
@@ -473,7 +501,7 @@ export function Product3DViewer({ product }: Product3DViewerProps) {
             type="button"
             onClick={() => controllerRef.current?.resetCamera()}
             aria-label="Reset 3D camera"
-            className="absolute right-3.5 top-3.5 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface/90 px-3 text-xs font-medium text-ink hover:border-ink cursor-pointer"
+            className="absolute right-3.5 top-3.5 inline-flex h-9 items-center gap-1.5 rounded-full border border-[#e4e6e3] bg-white px-3 text-xs font-medium text-[#121417] shadow-sm hover:border-[#121417] dark:border-[#272c35] dark:bg-[#14171c] dark:text-[#f3f5f7] dark:hover:border-[#f3f5f7] cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset</span>
